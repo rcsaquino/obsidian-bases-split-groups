@@ -1,0 +1,53 @@
+# Bases Split Groups
+
+An Obsidian plugin for [this Bases feature request](https://forum.obsidian.md/t/bases-group-by-sorting-improvement-make-a-note-fall-into-multiple-groups/107097). A per-view toggle decides how Bases groups a list property.
+
+| Toggle | Groups for a note with `category: [Finance, Business]` |
+| --- | --- |
+| Off | One group named `Finance, Business` (Obsidian's default) |
+| On | `Finance` and `Business`, with the note listed in both |
+
+## Install
+
+Copy `main.js` and `manifest.json` into `<vault>/.obsidian/plugins/bases-split-groups/`, then enable **Bases Split Groups** in Settings → Community plugins.
+
+Requires Obsidian 1.10.2 or later. Tested against 1.15.1.
+
+## Use
+
+1. Open a base and select a view.
+2. Open the view menu in the Bases toolbar and choose **Configure view**.
+3. Turn on **Split list values into separate groups**.
+
+The toggle only appears when the view has a group-by property. It is stored per view in the `.base` file:
+
+```yaml
+views:
+  - type: table
+    name: Projects
+    groupBy: {property: note.category, direction: ASC}
+    splitListGroups: true
+```
+
+With the toggle off, Bases behaves as before. With it on, each list item becomes a group, a note appears once in every group it names, and groups sort the same way Bases sorts them. Missing values and empty lists share the keyless group, which sorts last.
+
+The toggle is per view. Table, List and Cards split list values. Kanban splits too. While split mode is on, kanban column order is stored in a separate `splitListGroupOrder` key, so dragging or hiding columns leaves the original manual order intact for when you turn the toggle off.
+
+## Compatibility
+
+The plugin hooks internal Bases behavior: the query result's `groupedData` getter, view registrations, view factories, the controller's `notifyView` and its debounced `requestNotifyView`, the view config's `setGroupOrder`, and the kanban `isManualSort` getter. An Obsidian update can change those internals and make the plugin fall back to the default grouping.
+
+## Development
+
+```bash
+npm install
+npm run typecheck
+npm test
+npm run build
+```
+
+`npm run build` writes a production `main.js`. Use `node esbuild.config.mjs --watch` while developing.
+
+## License
+
+MIT

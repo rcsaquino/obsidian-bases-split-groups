@@ -1,0 +1,9 @@
+{
+  "id": "bases-split-groups",
+  "name": "Bases Split Groups",
+  "version": "0.1.0",
+  "minAppVersion": "1.10.2",
+  "description": "Adds a per-view toggle that splits list values into separate groups in Bases.",
+  "isDesktopOnly": false,
+  "author": "rcsaquino"
+}

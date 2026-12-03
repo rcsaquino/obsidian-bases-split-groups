@@ -1,0 +1,110 @@
+import type { App, BasesViewConfig, BasesViewRegistration } from "obsidian";
+import type { EntryLike, GroupLike, ValueLike } from "./grouping";
+
+export interface InternalGroupBy {
+  property: string;
+  direction: string;
+}
+
+export interface InternalViewConfig extends BasesViewConfig {
+  groupBy: InternalGroupBy | null;
+  groupOrder?: unknown[] | null;
+  setGroupOrder(keys: unknown[] | null): void;
+}
+
+export const splitCache: unique symbol = Symbol("basesSplitGroups");
+
+export interface SplitGroupCache {
+  key: string;
+  groups: GroupLike[];
+}
+
+export interface InternalQueryResult {
+  config: InternalViewConfig;
+  data: EntryLike[];
+  [splitCache]?: SplitGroupCache;
+}
+
+export type GroupConstructor = new (entries: EntryLike[], key: ValueLike | null) => GroupLike;
+
+export interface InternalView {
+  type?: string;
+  config?: InternalViewConfig;
+  data?: InternalQueryResult;
+  cachedGroups?: unknown;
+  cachedGroupByProperty?: unknown;
+  cachedGroupByDirection?: unknown;
+  onDataUpdated(): void;
+}
+
+export interface InternalController {
+  view?: InternalView;
+  notifyView?(): void;
+  requestNotifyView?(): void;
+}
+
+export type Registrations = Record<string, BasesViewRegistration>;
+
+export interface InternalBasesPlugin {
+  getRegistrations?(): Registrations;
+  registerView?(viewId: string, registration: BasesViewRegistration): void;
+}
+
+export interface OwnMethod<Self, Args extends unknown[]> {
+  descriptor: PropertyDescriptor;
+  call: (self: Self, ...args: Args) => unknown;
+}
+
+export interface OwnGetter<Self, Result> {
+  descriptor: PropertyDescriptor;
+  get: (self: Self) => Result;
+}
+
+export function getBasesPlugin(app: App): InternalBasesPlugin | null {
+  const internalPlugins = (app as unknown as { internalPlugins?: { getEnabledPluginById?(id: string): unknown } })
+    .internalPlugins;
+  const plugin = internalPlugins?.getEnabledPluginById?.("bases");
+  return typeof plugin === "object" && plugin !== null ? (plugin as InternalBasesPlugin) : null;
+}
+
+export function getOpenControllers(app: App): InternalController[] {
+  const controllers: InternalController[] = [];
+  for (const leaf of app.workspace.getLeavesOfType("bases")) {
+    const controller = (leaf.view as unknown as { controller?: InternalController }).controller;
+    if (controller) controllers.push(controller);
+  }
+  return controllers;
+}
+
+export function asInternalController(controller: unknown): InternalController {
+  return controller as InternalController;
+}
+
+export function asInternalView(view: unknown): InternalView | null {
+  return typeof view === "object" && view !== null ? (view as InternalView) : null;
+}
+
+export function asInternalConfig(config: BasesViewConfig | undefined): InternalViewConfig | null {
+  return config ? (config as InternalViewConfig) : null;
+}
+
+export function ownMethod<Self, Args extends unknown[]>(target: object, name: string): OwnMethod<Self, Args> | null {
+  const descriptor = Object.getOwnPropertyDescriptor(target, name);
+  const value: unknown = descriptor?.value;
+  if (!descriptor || typeof value !== "function") return null;
+  const method = value as (this: Self, ...args: Args) => unknown;
+  return { descriptor, call: (self, ...args) => method.call(self, ...args) };
+}
+
+export function ownGetter<Self, Result>(target: object, name: string): OwnGetter<Self, Result> | null {
+  const descriptor = Object.getOwnPropertyDescriptor(target, name);
+  if (!descriptor?.get) return null;
+  const getter = descriptor.get as (this: Self) => Result;
+  return { descriptor, get: (self) => getter.call(self) };
+}
+
+export function groupConstructor(group: unknown): GroupConstructor | null {
+  if (!group) return null;
+  const constructor: unknown = (group as { constructor?: unknown }).constructor;
+  return typeof constructor === "function" ? (constructor as GroupConstructor) : null;
+}

@@ -1,0 +1,402 @@
+import { NullValue, Plugin } from "obsidian";
+import type { BasesViewFactory, BasesViewRegistration } from "obsidian";
+import { SPLIT_CONFIG_KEY, buildSplitGroups } from "./grouping";
+import type { GroupLike } from "./grouping";
+import {
+  asInternalConfig,
+  asInternalController,
+  asInternalView,
+  getBasesPlugin,
+  getOpenControllers,
+  groupConstructor,
+  ownGetter,
+  ownMethod,
+  splitCache,
+} from "./internals";
+import type {
+  GroupConstructor,
+  InternalBasesPlugin,
+  InternalController,
+  InternalQueryResult,
+  InternalView,
+  InternalViewConfig,
+} from "./internals";
+
+const SPLIT_ORDER_KEY = "splitListGroupOrder";
+const SPLIT_OPTION_NAME = "Split list values into separate groups";
+const NOTIFY_DELAY = 50;
+
+interface RestoredDescriptor {
+  target: object;
+  name: string;
+  descriptor: PropertyDescriptor;
+}
+
+interface RegisterViewRestore {
+  hadOwn: boolean;
+  descriptor: PropertyDescriptor | null;
+}
+
+export default class BasesSplitGroupsPlugin extends Plugin {
+  private enabled = false;
+  private bases: InternalBasesPlugin | null = null;
+  private registerViewRestore: RegisterViewRestore | null = null;
+
+  private patchedRegistrations = new WeakSet<BasesViewRegistration>();
+  private patchedControllers = new WeakSet<InternalController>();
+  private patchedControllerPrototypes = new WeakSet<object>();
+  private patchedQueryResultPrototypes = new WeakSet<object>();
+  private patchedConfigPrototypes = new WeakSet<object>();
+  private patchedKanbanPrototypes = new WeakSet<object>();
+  private viewModes = new WeakMap<InternalView, boolean>();
+  private viewOrders = new WeakMap<InternalView, string>();
+  private groupCtor: GroupConstructor | null = null;
+
+  private originalOptions = new Map<BasesViewRegistration, BasesViewRegistration["options"]>();
+  private originalFactories = new Map<BasesViewRegistration, BasesViewFactory>();
+  private originalRequestNotify = new Map<InternalController, PropertyDescriptor | null>();
+  private restoredDescriptors: RestoredDescriptor[] = [];
+
+  onload(): void {
+    this.enabled = true;
+    this.patchBases();
+    this.app.workspace.onLayoutReady(() => this.onLayout());
+    this.registerEvent(this.app.workspace.on("layout-change", () => this.onLayout()));
+  }
+
+  onunload(): void {
+    this.enabled = false;
+    const controllers = getOpenControllers(this.app);
+    const hadPatches = this.restoredDescriptors.length > 0 || this.originalRequestNotify.size > 0;
+    this.restoreRegistrations();
+    this.restoreRegisterView();
+    for (const { target, name, descriptor } of this.restoredDescriptors) {
+      Object.defineProperty(target, name, descriptor);
+    }
+    this.restoredDescriptors = [];
+    for (const [controller, descriptor] of this.originalRequestNotify) {
+      if (descriptor) Object.defineProperty(controller, "requestNotifyView", descriptor);
+      else delete controller.requestNotifyView;
+    }
+    this.originalRequestNotify.clear();
+    if (hadPatches) {
+      for (const controller of controllers) controller.notifyView?.();
+    }
+    this.resetPatches();
+  }
+
+  private onLayout(): void {
+    if (!this.enabled) return;
+    if (!this.bases) this.patchBases();
+    for (const controller of getOpenControllers(this.app)) {
+      this.patchController(controller);
+      const view = controller.view;
+      if (!view) continue;
+      const firstSync = this.patchView(view);
+      if (firstSync && view.data && this.isSplitOn(view.config)) view.onDataUpdated();
+    }
+  }
+
+  private patchBases(): void {
+    if (this.bases) return;
+    const bases = getBasesPlugin(this.app);
+    if (!bases) return;
+    this.bases = bases;
+
+    const registerView = bases.registerView;
+    if (typeof registerView === "function") {
+      const own = Object.getOwnPropertyDescriptor(bases, "registerView") ?? null;
+      bases.registerView = (viewId, registration) => {
+        this.patchRegistration(registration);
+        registerView.call(bases, viewId, registration);
+      };
+      this.registerViewRestore = { hadOwn: own !== null, descriptor: own };
+    }
+
+    const registrations = bases.getRegistrations?.();
+    if (registrations) {
+      for (const registration of Object.values(registrations)) this.patchRegistration(registration);
+    }
+  }
+
+  private patchRegistration(registration: BasesViewRegistration): void {
+    if (this.patchedRegistrations.has(registration)) return;
+    this.patchedRegistrations.add(registration);
+
+    const options = registration.options;
+    this.originalOptions.set(registration, options);
+    registration.options = (config) => {
+      const items = options ? options(config) : [];
+      if (asInternalConfig(config)?.groupBy) {
+        items.push({
+          key: SPLIT_CONFIG_KEY,
+          type: "toggle",
+          displayName: SPLIT_OPTION_NAME,
+          default: false,
+          shouldHide: () => !asInternalConfig(config)?.groupBy,
+        });
+      }
+      return items;
+    };
+
+    const factory = registration.factory;
+    this.originalFactories.set(registration, factory);
+    registration.factory = (controller, containerEl) => {
+      this.patchController(asInternalController(controller));
+      const view = factory(controller, containerEl);
+      this.patchView(asInternalView(view));
+      return view;
+    };
+  }
+
+  private patchController(controller: InternalController): void {
+    this.patchControllerPrototype(controller);
+    this.rebindRequestNotify(controller);
+  }
+
+  private patchControllerPrototype(controller: InternalController): void {
+    const proto: object = Object.getPrototypeOf(controller);
+    if (this.patchedControllerPrototypes.has(proto)) return;
+    const notifyView = ownMethod<InternalController, []>(proto, "notifyView");
+    if (!notifyView) return;
+    this.patchedControllerPrototypes.add(proto);
+    const original = notifyView.call;
+    const plugin = this;
+    Object.defineProperty(proto, "notifyView", {
+      ...notifyView.descriptor,
+      value: function (this: InternalController): void {
+        plugin.handleNotifyView(this, original);
+      },
+    });
+    this.restoredDescriptors.push({ target: proto, name: "notifyView", descriptor: notifyView.descriptor });
+  }
+
+  // The controller binds its own debounced `requestNotifyView` in the constructor, so debounced
+  // calls never reach a prototype patch installed later. Rebind it to the patched method.
+  private rebindRequestNotify(controller: InternalController): void {
+    if (this.patchedControllers.has(controller)) return;
+    this.patchedControllers.add(controller);
+    this.originalRequestNotify.set(
+      controller,
+      Object.getOwnPropertyDescriptor(controller, "requestNotifyView") ?? null,
+    );
+    let timer: number | undefined;
+    controller.requestNotifyView = () => {
+      if (timer !== undefined) window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        timer = undefined;
+        controller.notifyView?.();
+      }, NOTIFY_DELAY);
+    };
+  }
+
+  private patchView(view: InternalView | null): boolean {
+    if (!view) return false;
+    this.patchConfigPrototype(view.config);
+    if (view.type === "kanban") this.patchKanbanPrototype(view);
+    const firstSync = this.syncMode(view);
+    this.patchQueryResult(view.data);
+    return firstSync;
+  }
+
+  private patchConfigPrototype(config: InternalViewConfig | undefined): void {
+    if (!config) return;
+    const proto: object = Object.getPrototypeOf(config);
+    if (this.patchedConfigPrototypes.has(proto)) return;
+    const setGroupOrder = ownMethod<InternalViewConfig, [unknown[] | null]>(proto, "setGroupOrder");
+    if (!setGroupOrder) return;
+    this.patchedConfigPrototypes.add(proto);
+    const original = setGroupOrder.call;
+    const plugin = this;
+    Object.defineProperty(proto, "setGroupOrder", {
+      ...setGroupOrder.descriptor,
+      value: function (this: InternalViewConfig, keys: unknown[] | null): void {
+        plugin.handleSetGroupOrder(this, keys, original);
+      },
+    });
+    this.restoredDescriptors.push({ target: proto, name: "setGroupOrder", descriptor: setGroupOrder.descriptor });
+  }
+
+  private patchKanbanPrototype(view: InternalView): void {
+    const proto: object = Object.getPrototypeOf(view);
+    if (this.patchedKanbanPrototypes.has(proto)) return;
+    const isManualSort = ownGetter<InternalView, boolean>(proto, "isManualSort");
+    if (!isManualSort) return;
+    this.patchedKanbanPrototypes.add(proto);
+    const original = isManualSort.get;
+    const plugin = this;
+    Object.defineProperty(proto, "isManualSort", {
+      ...isManualSort.descriptor,
+      get: function (this: InternalView): boolean {
+        return plugin.handleIsManualSort(this, original);
+      },
+    });
+    this.restoredDescriptors.push({ target: proto, name: "isManualSort", descriptor: isManualSort.descriptor });
+  }
+
+  private patchQueryResult(data: InternalQueryResult | undefined): boolean {
+    if (!data) return false;
+    const proto: object = Object.getPrototypeOf(data);
+    if (this.patchedQueryResultPrototypes.has(proto)) return false;
+    const groupedData = ownGetter<InternalQueryResult, GroupLike[]>(proto, "groupedData");
+    if (!groupedData) return false;
+    this.patchedQueryResultPrototypes.add(proto);
+    const original = groupedData.get;
+    const plugin = this;
+    Object.defineProperty(proto, "groupedData", {
+      ...groupedData.descriptor,
+      get: function (this: InternalQueryResult): GroupLike[] {
+        return plugin.splitGroupedData(this, original);
+      },
+    });
+    this.restoredDescriptors.push({ target: proto, name: "groupedData", descriptor: groupedData.descriptor });
+    return true;
+  }
+
+  private handleNotifyView(controller: InternalController, original: (self: InternalController) => unknown): void {
+    if (!this.enabled) {
+      original(controller);
+      return;
+    }
+    const view = controller.view;
+    if (view) {
+      this.patchConfigPrototype(view.config);
+      this.syncMode(view);
+    }
+    const config = view?.config;
+    const savedOrder = config && this.isSplitOn(config) ? config.groupOrder : null;
+    if (config && savedOrder != null) config.groupOrder = null;
+    try {
+      original(controller);
+    } finally {
+      if (config && savedOrder != null) config.groupOrder = savedOrder;
+    }
+    if (view) {
+      const patchedNow = this.patchQueryResult(view.data);
+      if (patchedNow && view.data && this.isSplitOn(view.config)) view.onDataUpdated();
+    }
+  }
+
+  private handleSetGroupOrder(
+    config: InternalViewConfig,
+    keys: unknown[] | null,
+    original: (self: InternalViewConfig, keys: unknown[] | null) => unknown,
+  ): void {
+    if (this.enabled && this.isSplitOn(config)) {
+      config.set(SPLIT_ORDER_KEY, keys ? keys.slice() : null);
+      return;
+    }
+    original(config, keys);
+  }
+
+  private handleIsManualSort(view: InternalView, original: (self: InternalView) => boolean): boolean {
+    return this.enabled && this.isSplitOn(view.config) ? false : original(view);
+  }
+
+  private splitGroupedData(
+    result: InternalQueryResult,
+    original: (self: InternalQueryResult) => GroupLike[],
+  ): GroupLike[] {
+    if (!this.enabled) return original(result);
+    const config = result.config;
+    const groupBy = config.groupBy;
+    if (!groupBy || !this.isSplitOn(config)) return original(result);
+
+    const groupOrder = this.splitOrder(config);
+    const cacheKey = `${groupBy.property}|${groupBy.direction}|${JSON.stringify(groupOrder)}`;
+    const cached = result[splitCache];
+    if (cached && cached.key === cacheKey) return cached.groups;
+
+    const groups = this.groupCtor ? null : this.withOriginalOrder(result, original);
+    const Group = this.groupCtor ?? groupConstructor(groups?.[0]);
+    if (!Group) return groups ?? original(result);
+    this.groupCtor = Group;
+    const split = buildSplitGroups({
+      entries: result.data,
+      property: groupBy.property,
+      direction: groupBy.direction === "DESC" ? "DESC" : "ASC",
+      groupOrder,
+      isKeyless: (key) => key === null || key === NullValue.value || key instanceof NullValue,
+      makeGroup: (entries, key) => new Group(entries, key ?? NullValue.value),
+    });
+    if (!split) return groups ?? original(result);
+    result[splitCache] = { key: cacheKey, groups: split };
+    return split;
+  }
+
+  private withOriginalOrder(
+    result: InternalQueryResult,
+    original: (self: InternalQueryResult) => GroupLike[],
+  ): GroupLike[] {
+    const config = result.config;
+    const saved = config.groupOrder;
+    if (saved == null) return original(result);
+    config.groupOrder = null;
+    try {
+      return original(result);
+    } finally {
+      config.groupOrder = saved;
+    }
+  }
+
+  private syncMode(view: InternalView): boolean {
+    const config = view.config;
+    const split = this.isSplitOn(config);
+    const order = split && config ? JSON.stringify(this.splitOrder(config)) : "";
+    const previous = this.viewModes.get(view);
+    const previousOrder = this.viewOrders.get(view);
+    this.viewModes.set(view, split);
+    this.viewOrders.set(view, order);
+    if (previous !== split || previousOrder !== order) {
+      if ("cachedGroups" in view) {
+        view.cachedGroups = [];
+        view.cachedGroupByProperty = null;
+        view.cachedGroupByDirection = null;
+      }
+    }
+    return previous === undefined;
+  }
+
+  private splitOrder(config: InternalViewConfig): unknown[] | null {
+    const order = config.get(SPLIT_ORDER_KEY);
+    return Array.isArray(order) ? order : null;
+  }
+
+  private isSplitOn(config: InternalViewConfig | undefined): boolean {
+    return config?.get(SPLIT_CONFIG_KEY) === true;
+  }
+
+  private restoreRegistrations(): void {
+    for (const [registration, options] of this.originalOptions) {
+      if (options) registration.options = options;
+      else delete registration.options;
+    }
+    for (const [registration, factory] of this.originalFactories) registration.factory = factory;
+    this.originalOptions.clear();
+    this.originalFactories.clear();
+  }
+
+  private restoreRegisterView(): void {
+    const { bases, registerViewRestore } = this;
+    if (!bases || !registerViewRestore) return;
+    if (registerViewRestore.hadOwn && registerViewRestore.descriptor) {
+      Object.defineProperty(bases, "registerView", registerViewRestore.descriptor);
+    } else {
+      delete bases.registerView;
+    }
+    this.registerViewRestore = null;
+  }
+
+  private resetPatches(): void {
+    this.bases = null;
+    this.groupCtor = null;
+    this.patchedRegistrations = new WeakSet();
+    this.patchedControllers = new WeakSet();
+    this.patchedControllerPrototypes = new WeakSet();
+    this.patchedQueryResultPrototypes = new WeakSet();
+    this.patchedConfigPrototypes = new WeakSet();
+    this.patchedKanbanPrototypes = new WeakSet();
+    this.viewModes = new WeakMap();
+    this.viewOrders = new WeakMap();
+  }
+}
