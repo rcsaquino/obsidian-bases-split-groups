@@ -48,6 +48,8 @@ npm run build
 
 `npm run build` writes a production `main.js`. Use `node esbuild.config.mjs --watch` while developing.
 
+`npm run e2e` drives a real Obsidian install over the DevTools protocol. It creates a temporary vault, enables the built plugin, and checks table, cards, list and kanban behavior, note edits, manual column order, per-view toggles, and plugin unload. It needs a desktop session, the `obsidian` launcher, and a free port 9223.
+
 ## License
 
 MIT
