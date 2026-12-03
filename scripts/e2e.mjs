@@ -12,7 +12,7 @@ const vault = path.join(root, "vault");
 const userData = path.join(root, "user-data");
 const port = 9223;
 const pluginId = "bases-split-groups";
-const toggleLabel = "Split list values into separate groups";
+const toggleLabel = "One group per list item";
 
 const notes = {
   "Note1.md": "---\narea:\n  - Finance\n  - Business\n---\n# Note 1\n",
@@ -138,23 +138,24 @@ async function connect() {
       if (!ok) throw new Error(`not clickable: ${selector}`);
       await sleep(500);
     },
-    async clickToggleRow() {
+    async clickGroupToggle() {
       const ok = await this.eval(`(() => {
-        const rows = Array.from(document.querySelectorAll(".view-config-menu .input-row"));
-        const row = rows.find((r) => r.querySelector(".input-row-label")?.textContent === ${JSON.stringify(toggleLabel)});
+        const row = Array.from(document.querySelectorAll(".bases-group-page .bases-toolbar-menu-item"))
+          .find((r) => r.querySelector(".bases-toolbar-menu-item-name")?.textContent === ${JSON.stringify(toggleLabel)});
         const el = row?.querySelector(".checkbox-container");
         if (!el) return false;
         el.click();
         return true;
       })()`);
-      if (!ok) throw new Error("toggle row not clickable");
+      if (!ok) throw new Error("group toggle not clickable");
       await sleep(500);
     },
-    async toggleEnabled() {
+    async groupToggleEnabled() {
       return this.eval(`(() => {
-        const rows = Array.from(document.querySelectorAll(".view-config-menu .input-row"));
-        const row = rows.find((r) => r.querySelector(".input-row-label")?.textContent === ${JSON.stringify(toggleLabel)});
-        return row ? row.querySelector(".checkbox-container").classList.contains("is-enabled") : null;
+        const row = Array.from(document.querySelectorAll(".bases-group-page .bases-toolbar-menu-item"))
+          .find((r) => r.querySelector(".bases-toolbar-menu-item-name")?.textContent === ${JSON.stringify(toggleLabel)});
+        if (!row) return null;
+        return row.querySelector(".checkbox-container").classList.contains("is-enabled");
       })()`);
     },
     close() {
@@ -212,9 +213,15 @@ async function openConfig(cdp) {
   await cdp.click(".menu .bases-toolbar-menu-item .clickable-icon");
 }
 
+async function openGroup(cdp) {
+  const open = await cdp.eval(`!!document.querySelector(".bases-group-page")`);
+  if (!open) await cdp.click(".bases-toolbar-group-menu");
+}
+
 async function closeMenu(cdp) {
   const closed = await cdp.eval(`(() => {
-    const close = document.querySelector(".menu .close-icon");
+    const close = document.querySelector(".menu .close-icon")
+      ?? document.querySelector(".menu .bases-toolbar-menu-header-end .clickable-icon");
     if (!close) return false;
     close.click();
     return true;
@@ -225,12 +232,24 @@ async function closeMenu(cdp) {
   await sleep(300);
 }
 
-async function assertToggleVisible(cdp) {
+async function assertGroupToggleVisible(cdp) {
+  await openGroup(cdp);
+  const enabled = await cdp.groupToggleEnabled();
+  assert.notEqual(enabled, null, "toggle appears in the Group menu");
+  return enabled;
+}
+
+async function assertGroupToggleAbsent(cdp) {
+  await openGroup(cdp);
+  assert.equal(await cdp.groupToggleEnabled(), null, "toggle is hidden for a non-list property");
+}
+
+async function assertNotInViewOptions(cdp) {
   await openConfig(cdp);
   const found = await cdp.eval(
     `Array.from(document.querySelectorAll(".view-config-menu .input-row-label")).some((e) => e.textContent === ${JSON.stringify(toggleLabel)})`,
   );
-  assert.equal(found, true, "toggle appears in Configure view");
+  assert.equal(found, false, "toggle is not in Configure view");
   await closeMenu(cdp);
 }
 
@@ -286,10 +305,11 @@ async function main() {
     assert.deepEqual(original[3].files, ["Note4.md"]);
     log("PASS default behavior is unchanged (joined list group present)");
 
-    await assertToggleVisible(cdp);
-    await openConfig(cdp);
-    assert.equal(await cdp.toggleEnabled(), false, "toggle starts off");
-    await cdp.clickToggleRow();
+    await assertNotInViewOptions(cdp);
+    log("PASS the old Configure view option is gone");
+    await assertGroupToggleVisible(cdp);
+    assert.equal(await cdp.groupToggleEnabled(), false, "toggle starts off");
+    await cdp.clickGroupToggle();
     await sleep(1200);
 
     const split = await groups(cdp);
@@ -313,12 +333,33 @@ async function main() {
     );
     log("PASS toggle persists in the .base view config");
 
+    await cdp.eval(
+      `(() => { const page = app.workspace.getLeavesOfType("bases")[0].view.controller.groupMenu.page; page.setGroupBy("note.title", "ASC"); return true; })()`,
+    );
+    await sleep(1000);
+    assert.equal(await cdp.groupToggleEnabled(), null, "toggle hides when the property becomes text");
     await closeMenu(cdp);
+    const titleGroups = await groups(cdp);
+    assert.ok(
+      titleGroups.every((g) => g.key === "No area" || g.key === null),
+      "text property grouping is not split",
+    );
+    await assertGroupToggleAbsent(cdp);
+    await cdp.eval(
+      `(() => { const page = app.workspace.getLeavesOfType("bases")[0].view.controller.groupMenu.page; page.setGroupBy("note.area", "ASC"); return true; })()`,
+    );
+    await sleep(1000);
+    assert.equal(await cdp.groupToggleEnabled(), true, "toggle returns when the property becomes a list");
+    await closeMenu(cdp);
+    assert.deepEqual((await groups(cdp)).map((g) => g.key), splitKeys, "split resumes for the list property");
+    log("PASS the toggle only appears for List properties and split follows that gate");
+
     for (const view of ["Cards", "List"]) {
       await selectView(cdp, view);
       let g = await groups(cdp);
       assert.deepEqual(g.map((x) => x.key), joinedKeys, `${view} starts with joined groups`);
-      await assertToggleVisible(cdp);
+      await assertGroupToggleVisible(cdp);
+      await closeMenu(cdp);
       await setSplit(cdp, true);
       g = await groups(cdp);
       assert.deepEqual(g.map((x) => x.key), splitKeys, `${view} splits`);
@@ -328,7 +369,8 @@ async function main() {
 
     await selectView(cdp, "Kanban");
     assert.deepEqual((await groups(cdp)).map((x) => x.key), joinedKeys, "kanban starts with joined groups");
-    await assertToggleVisible(cdp);
+    await assertGroupToggleVisible(cdp);
+    await closeMenu(cdp);
     await cdp.eval(
       `(() => { const v = app.workspace.getLeavesOfType("bases")[0].view.controller.view; v.config.setGroupOrder(["Business", "Finance"]); return true; })()`,
     );
@@ -411,9 +453,10 @@ async function main() {
     log("PASS clearing the split column order restores every group");
 
     await selectView(cdp, "Table");
-    await openConfig(cdp);
-    assert.equal(await cdp.toggleEnabled(), true, "table toggle is on");
-    await cdp.clickToggleRow();
+    await openGroup(cdp);
+    assert.equal(await cdp.groupToggleEnabled(), true, "table toggle is on");
+    await cdp.clickGroupToggle();
+    await closeMenu(cdp);
     await sleep(1200);
     const off = await groups(cdp);
     assert.deepEqual(off.map((g) => g.key), joinedKeys, "off restores Obsidian's grouping");

@@ -37,8 +37,20 @@ export interface InternalView {
   onDataUpdated(): void;
 }
 
+export interface InternalGroupPage {
+  containerEl: HTMLElement;
+  viewConfig: InternalViewConfig;
+  renderGroupBy(): void;
+}
+
+export interface InternalGroupMenu {
+  page?: InternalGroupPage | null;
+  createPage?(menu: unknown): InternalGroupPage;
+}
+
 export interface InternalController {
   view?: InternalView;
+  groupMenu?: InternalGroupMenu;
   notifyView?(): void;
   requestNotifyView?(): void;
 }
@@ -84,8 +96,28 @@ export function asInternalView(view: unknown): InternalView | null {
   return typeof view === "object" && view !== null ? (view as InternalView) : null;
 }
 
-export function asInternalConfig(config: BasesViewConfig | undefined): InternalViewConfig | null {
-  return config ? (config as InternalViewConfig) : null;
+export function isListProperty(app: App, propertyId: string): boolean {
+  const dot = propertyId.indexOf(".");
+  if (dot < 0) return false;
+  const source = propertyId.slice(0, dot);
+  const name = propertyId.slice(dot + 1);
+  if (source !== "note") return false;
+  const manager = (
+    app as unknown as {
+      metadataTypeManager?: {
+        getTypeInfo?(name: string):
+          | { expected?: { type?: string }; inferred?: { type?: string } }
+          | null;
+      };
+    }
+  ).metadataTypeManager;
+  try {
+    const info = manager?.getTypeInfo?.(name);
+    const type = info?.expected?.type ?? info?.inferred?.type;
+    return type === "multitext" || type === "list";
+  } catch {
+    return false;
+  }
 }
 
 export function ownMethod<Self, Args extends unknown[]>(target: object, name: string): OwnMethod<Self, Args> | null {

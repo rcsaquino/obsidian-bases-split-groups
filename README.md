@@ -16,10 +16,10 @@ Requires Obsidian 1.10.2 or later. Tested against 1.15.1.
 ## Use
 
 1. Open a base and select a view.
-2. Open the view menu in the Bases toolbar and choose **Configure view**.
-3. Turn on **Split list values into separate groups**.
+2. Open the **Group** menu in the Bases toolbar, next to Sort.
+3. Turn on **One group per list item**.
 
-The toggle only appears when the view has a group-by property. It is stored per view in the `.base` file:
+The toggle only appears when the grouped property's type is List. If a property holds YAML arrays but its type is Text, set the property type to List in the property menu. The setting is stored per view in the `.base` file:
 
 ```yaml
 views:
@@ -35,7 +35,7 @@ The toggle is per view. Table, List and Cards split list values. Kanban splits t
 
 ## Compatibility
 
-The plugin hooks internal Bases behavior: the query result's `groupedData` getter, view registrations, view factories, the controller's `notifyView` and its debounced `requestNotifyView`, the view config's `setGroupOrder`, and the kanban `isManualSort` getter. An Obsidian update can change those internals and make the plugin fall back to the default grouping.
+The plugin hooks internal Bases behavior: the query result's `groupedData` getter, view registrations, view factories, the Group page's `renderGroupBy`, the controller's `notifyView` and its debounced `requestNotifyView`, the view config's `setGroupOrder`, the kanban `isManualSort` getter, and the metadata type manager's property types. An Obsidian update can change those internals and make the plugin fall back to the default grouping.
 
 ## Development
 
@@ -48,7 +48,7 @@ npm run build
 
 `npm run build` writes a production `main.js`. Use `node esbuild.config.mjs --watch` while developing.
 
-`npm run e2e` drives a real Obsidian install over the DevTools protocol. It creates a temporary vault, enables the built plugin, and checks table, cards, list and kanban behavior, note edits, manual column order, per-view toggles, and plugin unload. It needs a desktop session, the `obsidian` launcher, and a free port 9223.
+`npm run e2e` drives a real Obsidian install over the DevTools protocol. It creates a temporary vault, enables the built plugin, and checks Group menu visibility, text-property gating, table, cards, list and kanban behavior, note edits, manual column order, per-view toggles, and plugin unload. It needs a desktop session, the `obsidian` launcher, and a free port 9223.
 
 ## License
 

@@ -1,14 +1,14 @@
-import { NullValue, Plugin } from "obsidian";
+import { NullValue, Plugin, ToggleComponent } from "obsidian";
 import type { BasesViewFactory, BasesViewRegistration } from "obsidian";
 import { SPLIT_CONFIG_KEY, buildSplitGroups } from "./grouping";
 import type { GroupLike } from "./grouping";
 import {
-  asInternalConfig,
   asInternalController,
   asInternalView,
   getBasesPlugin,
   getOpenControllers,
   groupConstructor,
+  isListProperty,
   ownGetter,
   ownMethod,
   splitCache,
@@ -17,13 +17,16 @@ import type {
   GroupConstructor,
   InternalBasesPlugin,
   InternalController,
+  InternalGroupMenu,
+  InternalGroupPage,
   InternalQueryResult,
   InternalView,
   InternalViewConfig,
 } from "./internals";
 
 const SPLIT_ORDER_KEY = "splitListGroupOrder";
-const SPLIT_OPTION_NAME = "Split list values into separate groups";
+const SPLIT_TOGGLE_LABEL = "One group per list item";
+const GROUP_ROW_CLASS = "bases-split-groups-row";
 const NOTIFY_DELAY = 50;
 
 interface RestoredDescriptor {
@@ -48,11 +51,12 @@ export default class BasesSplitGroupsPlugin extends Plugin {
   private patchedQueryResultPrototypes = new WeakSet<object>();
   private patchedConfigPrototypes = new WeakSet<object>();
   private patchedKanbanPrototypes = new WeakSet<object>();
+  private patchedGroupMenuPrototypes = new WeakSet<object>();
+  private patchedGroupPages = new WeakSet<object>();
   private viewModes = new WeakMap<InternalView, boolean>();
   private viewOrders = new WeakMap<InternalView, string>();
   private groupCtor: GroupConstructor | null = null;
 
-  private originalOptions = new Map<BasesViewRegistration, BasesViewRegistration["options"]>();
   private originalFactories = new Map<BasesViewRegistration, BasesViewFactory>();
   private originalRequestNotify = new Map<InternalController, PropertyDescriptor | null>();
   private restoredDescriptors: RestoredDescriptor[] = [];
@@ -68,7 +72,12 @@ export default class BasesSplitGroupsPlugin extends Plugin {
     this.enabled = false;
     const controllers = getOpenControllers(this.app);
     const hadPatches = this.restoredDescriptors.length > 0 || this.originalRequestNotify.size > 0;
-    this.restoreRegistrations();
+    for (const controller of controllers) {
+      controller.groupMenu?.page?.containerEl
+        .querySelectorAll(`.${GROUP_ROW_CLASS}`)
+        .forEach((element) => element.remove());
+    }
+    this.restoreFactories();
     this.restoreRegisterView();
     for (const { target, name, descriptor } of this.restoredDescriptors) {
       Object.defineProperty(target, name, descriptor);
@@ -123,22 +132,6 @@ export default class BasesSplitGroupsPlugin extends Plugin {
     if (this.patchedRegistrations.has(registration)) return;
     this.patchedRegistrations.add(registration);
 
-    const options = registration.options;
-    this.originalOptions.set(registration, options);
-    registration.options = (config) => {
-      const items = options ? options(config) : [];
-      if (asInternalConfig(config)?.groupBy) {
-        items.push({
-          key: SPLIT_CONFIG_KEY,
-          type: "toggle",
-          displayName: SPLIT_OPTION_NAME,
-          default: false,
-          shouldHide: () => !asInternalConfig(config)?.groupBy,
-        });
-      }
-      return items;
-    };
-
     const factory = registration.factory;
     this.originalFactories.set(registration, factory);
     registration.factory = (controller, containerEl) => {
@@ -151,7 +144,80 @@ export default class BasesSplitGroupsPlugin extends Plugin {
 
   private patchController(controller: InternalController): void {
     this.patchControllerPrototype(controller);
+    this.patchGroupMenu(controller.groupMenu);
     this.rebindRequestNotify(controller);
+  }
+
+  private patchGroupMenu(groupMenu: InternalGroupMenu | undefined): void {
+    if (!groupMenu) return;
+    const proto: object = Object.getPrototypeOf(groupMenu);
+    if (!this.patchedGroupMenuPrototypes.has(proto)) {
+      const createPage = ownMethod<InternalGroupMenu, [unknown]>(proto, "createPage");
+      if (createPage) {
+        this.patchedGroupMenuPrototypes.add(proto);
+        const original = createPage.call;
+        const plugin = this;
+        Object.defineProperty(proto, "createPage", {
+          ...createPage.descriptor,
+          value: function (this: InternalGroupMenu, menu: unknown): InternalGroupPage {
+            const page = createPage.call(this, menu) as InternalGroupPage;
+            plugin.patchGroupPage(page);
+            return page;
+          },
+        });
+        this.restoredDescriptors.push({ target: proto, name: "createPage", descriptor: createPage.descriptor });
+      }
+    }
+    if (groupMenu.page && this.patchGroupPage(groupMenu.page)) {
+      groupMenu.page.renderGroupBy();
+    }
+  }
+
+  private patchGroupPage(page: InternalGroupPage): boolean {
+    const proto: object = Object.getPrototypeOf(page);
+    if (this.patchedGroupPages.has(proto)) return false;
+    const renderGroupBy = ownMethod<InternalGroupPage, []>(proto, "renderGroupBy");
+    if (!renderGroupBy) return false;
+    this.patchedGroupPages.add(proto);
+    const original = renderGroupBy.call;
+    const plugin = this;
+    Object.defineProperty(proto, "renderGroupBy", {
+      ...renderGroupBy.descriptor,
+      value: function (this: InternalGroupPage): void {
+        original(this);
+        plugin.renderGroupToggle(this);
+      },
+    });
+    this.restoredDescriptors.push({ target: proto, name: "renderGroupBy", descriptor: renderGroupBy.descriptor });
+    return true;
+  }
+
+  private renderGroupToggle(page: InternalGroupPage): void {
+    const container = page.containerEl;
+    container.querySelectorAll(`.${GROUP_ROW_CLASS}`).forEach((element) => element.remove());
+    const config = page.viewConfig;
+    const groupBy = config?.groupBy;
+    if (!groupBy || !isListProperty(this.app, groupBy.property)) return;
+    const content = container.querySelector<HTMLElement>(
+      ".bases-groupby-container .bases-toolbar-section-content",
+    );
+    if (!content) return;
+    const row = content.createDiv({ cls: `bases-toolbar-menu-item ${GROUP_ROW_CLASS}` });
+    row.setCssStyles({
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: "var(--size-4-2)",
+    });
+    row
+      .createDiv({ cls: "bases-toolbar-menu-item-info" })
+      .createDiv({ cls: "bases-toolbar-menu-item-name", text: SPLIT_TOGGLE_LABEL });
+    const toggle = new ToggleComponent(row.createDiv());
+    toggle.toggleEl.setAttribute("aria-label", SPLIT_TOGGLE_LABEL);
+    toggle.setValue(this.isSplitOn(config));
+    toggle.onChange((value) => {
+      page.viewConfig.set(SPLIT_CONFIG_KEY, value);
+    });
   }
 
   private patchControllerPrototype(controller: InternalController): void {
@@ -300,7 +366,7 @@ export default class BasesSplitGroupsPlugin extends Plugin {
     if (!this.enabled) return original(result);
     const config = result.config;
     const groupBy = config.groupBy;
-    if (!groupBy || !this.isSplitOn(config)) return original(result);
+    if (!groupBy || !this.isSplitOn(config) || !isListProperty(this.app, groupBy.property)) return original(result);
 
     const groupOrder = this.splitOrder(config);
     const cacheKey = `${groupBy.property}|${groupBy.direction}|${JSON.stringify(groupOrder)}`;
@@ -366,13 +432,8 @@ export default class BasesSplitGroupsPlugin extends Plugin {
     return config?.get(SPLIT_CONFIG_KEY) === true;
   }
 
-  private restoreRegistrations(): void {
-    for (const [registration, options] of this.originalOptions) {
-      if (options) registration.options = options;
-      else delete registration.options;
-    }
+  private restoreFactories(): void {
     for (const [registration, factory] of this.originalFactories) registration.factory = factory;
-    this.originalOptions.clear();
     this.originalFactories.clear();
   }
 
@@ -396,6 +457,8 @@ export default class BasesSplitGroupsPlugin extends Plugin {
     this.patchedQueryResultPrototypes = new WeakSet();
     this.patchedConfigPrototypes = new WeakSet();
     this.patchedKanbanPrototypes = new WeakSet();
+    this.patchedGroupMenuPrototypes = new WeakSet();
+    this.patchedGroupPages = new WeakSet();
     this.viewModes = new WeakMap();
     this.viewOrders = new WeakMap();
   }
