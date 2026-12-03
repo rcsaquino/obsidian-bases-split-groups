@@ -13,7 +13,8 @@ Repository: [rcsaquino/obsidian-bases-split-groups](https://github.com/rcsaquino
 - [x] Plugin ID `bases-split-groups` is not in the community plugin list.
 - [x] Directory review findings are fixed in `1.0.1`.
 - [x] GitHub release `1.0.1` is published: <https://github.com/rcsaquino/obsidian-bases-split-groups/releases/tag/1.0.1>. Its assets match the repository and carry build attestations.
-- [ ] Resubmit through community.obsidian.md with the Obsidian account. This is the only remaining step.
+- [x] Resubmitted through community.obsidian.md. The automated review passes.
+- [ ] Directory listing is live. Add the community install link to the README after it appears.
 
 ## Ready in the repo
 
