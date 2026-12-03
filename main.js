@@ -119,8 +119,21 @@ function asInternalController(controller) {
 function asInternalView(view) {
   return typeof view === "object" && view !== null ? view : null;
 }
-function asInternalConfig(config) {
-  return config ? config : null;
+function isListProperty(app, propertyId) {
+  var _a, _b, _c, _d;
+  const dot = propertyId.indexOf(".");
+  if (dot < 0) return false;
+  const source = propertyId.slice(0, dot);
+  const name = propertyId.slice(dot + 1);
+  if (source !== "note") return false;
+  const manager = app.metadataTypeManager;
+  try {
+    const info = (_a = manager == null ? void 0 : manager.getTypeInfo) == null ? void 0 : _a.call(manager, name);
+    const type = (_d = (_b = info == null ? void 0 : info.expected) == null ? void 0 : _b.type) != null ? _d : (_c = info == null ? void 0 : info.inferred) == null ? void 0 : _c.type;
+    return type === "multitext" || type === "list";
+  } catch (e) {
+    return false;
+  }
 }
 function ownMethod(target, name) {
   const descriptor = Object.getOwnPropertyDescriptor(target, name);
@@ -143,7 +156,8 @@ function groupConstructor(group) {
 
 // src/main.ts
 var SPLIT_ORDER_KEY = "splitListGroupOrder";
-var SPLIT_OPTION_NAME = "Split list values into separate groups";
+var SPLIT_TOGGLE_LABEL = "One group per list item";
+var GROUP_ROW_CLASS = "bases-split-groups-row";
 var NOTIFY_DELAY = 50;
 var BasesSplitGroupsPlugin = class extends import_obsidian.Plugin {
   constructor() {
@@ -157,10 +171,11 @@ var BasesSplitGroupsPlugin = class extends import_obsidian.Plugin {
     this.patchedQueryResultPrototypes = /* @__PURE__ */ new WeakSet();
     this.patchedConfigPrototypes = /* @__PURE__ */ new WeakSet();
     this.patchedKanbanPrototypes = /* @__PURE__ */ new WeakSet();
+    this.patchedGroupMenuPrototypes = /* @__PURE__ */ new WeakSet();
+    this.patchedGroupPages = /* @__PURE__ */ new WeakSet();
     this.viewModes = /* @__PURE__ */ new WeakMap();
     this.viewOrders = /* @__PURE__ */ new WeakMap();
     this.groupCtor = null;
-    this.originalOptions = /* @__PURE__ */ new Map();
     this.originalFactories = /* @__PURE__ */ new Map();
     this.originalRequestNotify = /* @__PURE__ */ new Map();
     this.restoredDescriptors = [];
@@ -172,11 +187,14 @@ var BasesSplitGroupsPlugin = class extends import_obsidian.Plugin {
     this.registerEvent(this.app.workspace.on("layout-change", () => this.onLayout()));
   }
   onunload() {
-    var _a;
+    var _a, _b, _c;
     this.enabled = false;
     const controllers = getOpenControllers(this.app);
     const hadPatches = this.restoredDescriptors.length > 0 || this.originalRequestNotify.size > 0;
-    this.restoreRegistrations();
+    for (const controller of controllers) {
+      (_b = (_a = controller.groupMenu) == null ? void 0 : _a.page) == null ? void 0 : _b.containerEl.querySelectorAll(`.${GROUP_ROW_CLASS}`).forEach((element) => element.remove());
+    }
+    this.restoreFactories();
     this.restoreRegisterView();
     for (const { target, name, descriptor } of this.restoredDescriptors) {
       Object.defineProperty(target, name, descriptor);
@@ -188,7 +206,7 @@ var BasesSplitGroupsPlugin = class extends import_obsidian.Plugin {
     }
     this.originalRequestNotify.clear();
     if (hadPatches) {
-      for (const controller of controllers) (_a = controller.notifyView) == null ? void 0 : _a.call(controller);
+      for (const controller of controllers) (_c = controller.notifyView) == null ? void 0 : _c.call(controller);
     }
     this.resetPatches();
   }
@@ -226,25 +244,6 @@ var BasesSplitGroupsPlugin = class extends import_obsidian.Plugin {
   patchRegistration(registration) {
     if (this.patchedRegistrations.has(registration)) return;
     this.patchedRegistrations.add(registration);
-    const options = registration.options;
-    this.originalOptions.set(registration, options);
-    registration.options = (config) => {
-      var _a;
-      const items = options ? options(config) : [];
-      if ((_a = asInternalConfig(config)) == null ? void 0 : _a.groupBy) {
-        items.push({
-          key: SPLIT_CONFIG_KEY,
-          type: "toggle",
-          displayName: SPLIT_OPTION_NAME,
-          default: false,
-          shouldHide: () => {
-            var _a2;
-            return !((_a2 = asInternalConfig(config)) == null ? void 0 : _a2.groupBy);
-          }
-        });
-      }
-      return items;
-    };
     const factory = registration.factory;
     this.originalFactories.set(registration, factory);
     registration.factory = (controller, containerEl) => {
@@ -256,7 +255,75 @@ var BasesSplitGroupsPlugin = class extends import_obsidian.Plugin {
   }
   patchController(controller) {
     this.patchControllerPrototype(controller);
+    this.patchGroupMenu(controller.groupMenu);
     this.rebindRequestNotify(controller);
+  }
+  patchGroupMenu(groupMenu) {
+    if (!groupMenu) return;
+    const proto = Object.getPrototypeOf(groupMenu);
+    if (!this.patchedGroupMenuPrototypes.has(proto)) {
+      const createPage = ownMethod(proto, "createPage");
+      if (createPage) {
+        this.patchedGroupMenuPrototypes.add(proto);
+        const original = createPage.call;
+        const plugin = this;
+        Object.defineProperty(proto, "createPage", {
+          ...createPage.descriptor,
+          value: function(menu) {
+            const page = createPage.call(this, menu);
+            plugin.patchGroupPage(page);
+            return page;
+          }
+        });
+        this.restoredDescriptors.push({ target: proto, name: "createPage", descriptor: createPage.descriptor });
+      }
+    }
+    if (groupMenu.page && this.patchGroupPage(groupMenu.page)) {
+      groupMenu.page.renderGroupBy();
+    }
+  }
+  patchGroupPage(page) {
+    const proto = Object.getPrototypeOf(page);
+    if (this.patchedGroupPages.has(proto)) return false;
+    const renderGroupBy = ownMethod(proto, "renderGroupBy");
+    if (!renderGroupBy) return false;
+    this.patchedGroupPages.add(proto);
+    const original = renderGroupBy.call;
+    const plugin = this;
+    Object.defineProperty(proto, "renderGroupBy", {
+      ...renderGroupBy.descriptor,
+      value: function() {
+        original(this);
+        plugin.renderGroupToggle(this);
+      }
+    });
+    this.restoredDescriptors.push({ target: proto, name: "renderGroupBy", descriptor: renderGroupBy.descriptor });
+    return true;
+  }
+  renderGroupToggle(page) {
+    const container = page.containerEl;
+    container.querySelectorAll(`.${GROUP_ROW_CLASS}`).forEach((element) => element.remove());
+    const config = page.viewConfig;
+    const groupBy = config == null ? void 0 : config.groupBy;
+    if (!groupBy || !isListProperty(this.app, groupBy.property)) return;
+    const content = container.querySelector(
+      ".bases-groupby-container .bases-toolbar-section-content"
+    );
+    if (!content) return;
+    const row = content.createDiv({ cls: `bases-toolbar-menu-item ${GROUP_ROW_CLASS}` });
+    row.setCssStyles({
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: "var(--size-4-2)"
+    });
+    row.createDiv({ cls: "bases-toolbar-menu-item-info" }).createDiv({ cls: "bases-toolbar-menu-item-name", text: SPLIT_TOGGLE_LABEL });
+    const toggle = new import_obsidian.ToggleComponent(row.createDiv());
+    toggle.toggleEl.setAttribute("aria-label", SPLIT_TOGGLE_LABEL);
+    toggle.setValue(this.isSplitOn(config));
+    toggle.onChange((value) => {
+      page.viewConfig.set(SPLIT_CONFIG_KEY, value);
+    });
   }
   patchControllerPrototype(controller) {
     const proto = Object.getPrototypeOf(controller);
@@ -391,7 +458,7 @@ var BasesSplitGroupsPlugin = class extends import_obsidian.Plugin {
     if (!this.enabled) return original(result);
     const config = result.config;
     const groupBy = config.groupBy;
-    if (!groupBy || !this.isSplitOn(config)) return original(result);
+    if (!groupBy || !this.isSplitOn(config) || !isListProperty(this.app, groupBy.property)) return original(result);
     const groupOrder = this.splitOrder(config);
     const cacheKey = `${groupBy.property}|${groupBy.direction}|${JSON.stringify(groupOrder)}`;
     const cached = result[splitCache];
@@ -447,13 +514,8 @@ var BasesSplitGroupsPlugin = class extends import_obsidian.Plugin {
   isSplitOn(config) {
     return (config == null ? void 0 : config.get(SPLIT_CONFIG_KEY)) === true;
   }
-  restoreRegistrations() {
-    for (const [registration, options] of this.originalOptions) {
-      if (options) registration.options = options;
-      else delete registration.options;
-    }
+  restoreFactories() {
     for (const [registration, factory] of this.originalFactories) registration.factory = factory;
-    this.originalOptions.clear();
     this.originalFactories.clear();
   }
   restoreRegisterView() {
@@ -475,6 +537,8 @@ var BasesSplitGroupsPlugin = class extends import_obsidian.Plugin {
     this.patchedQueryResultPrototypes = /* @__PURE__ */ new WeakSet();
     this.patchedConfigPrototypes = /* @__PURE__ */ new WeakSet();
     this.patchedKanbanPrototypes = /* @__PURE__ */ new WeakSet();
+    this.patchedGroupMenuPrototypes = /* @__PURE__ */ new WeakSet();
+    this.patchedGroupPages = /* @__PURE__ */ new WeakSet();
     this.viewModes = /* @__PURE__ */ new WeakMap();
     this.viewOrders = /* @__PURE__ */ new WeakMap();
   }
