@@ -1,0 +1,69 @@
+name: Bug report
+description: Report a bug in Bases Split Groups
+title: "[Bug]: "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Remove private vault data from examples before posting.
+  - type: input
+    id: obsidian-version
+    attributes:
+      label: Obsidian version
+      placeholder: 1.15.1
+    validations:
+      required: true
+  - type: input
+    id: plugin-version
+    attributes:
+      label: Bases Split Groups version
+      placeholder: 1.0.0
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include the grouped property, its type, and the view type.
+      placeholder: |
+        1. Open a Base view grouped by a List property.
+        2. Open the Group menu.
+        3. Turn on One group per list item.
+        4. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: base
+    attributes:
+      label: Minimal Base YAML
+      description: Paste the smallest `.base` view that shows the problem. Remove private values.
+      render: yaml
+  - type: textarea
+    id: logs
+    attributes:
+      label: Console errors
+      description: Open the developer console with Ctrl+Shift+I and paste any errors.
+      render: text
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched existing issues for the same problem.
+          required: true
+        - label: I removed private vault data from this report.
+          required: true
