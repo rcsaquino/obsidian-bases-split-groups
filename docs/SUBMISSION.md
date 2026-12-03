@@ -12,7 +12,8 @@ Repository: [rcsaquino/obsidian-bases-split-groups](https://github.com/rcsaquino
 - [x] Release assets verified against the repository: `main.js`, `manifest.json`, `styles.css`.
 - [x] Plugin ID `bases-split-groups` is not in the community plugin list.
 - [x] Directory review findings are fixed in `1.0.1`.
-- [ ] Publish release `1.0.1`, then resubmit through community.obsidian.md with the Obsidian account. This is the only remaining step.
+- [x] GitHub release `1.0.1` is published: <https://github.com/rcsaquino/obsidian-bases-split-groups/releases/tag/1.0.1>. Its assets match the repository and carry build attestations.
+- [ ] Resubmit through community.obsidian.md with the Obsidian account. This is the only remaining step.
 
 ## Ready in the repo
 
@@ -28,7 +29,7 @@ Repository: [rcsaquino/obsidian-bases-split-groups](https://github.com/rcsaquino
 - [x] `styles.css` is a real file. No inline styles.
 - [x] CI covers manifest validation (including the description word check), typecheck, unit tests, build, and a current-bundle check.
 - [x] Release workflow builds and uploads `main.js`, `manifest.json`, and `styles.css`, and attests their build provenance.
-- [x] Release `1.0.0` is published with all three assets.
+- [x] Releases `1.0.0` and `1.0.1` are published with all three assets.
 
 ## Submission copy
 
@@ -55,7 +56,7 @@ These need the Obsidian account and cannot be done from the repository.
 3. Add the plugin, point it at `https://github.com/rcsaquino/obsidian-bases-split-groups`, and submit.
 4. Address any automated review feedback. Fixes require a new version and a new GitHub release with a matching tag.
 
-The `1.0.0` release is published. `1.0.1` carries the review fixes; publish it before resubmitting. Its assets are `main.js`, `manifest.json`, and `styles.css`.
+The `1.0.0` and `1.0.1` releases are published. `1.0.1` carries the review fixes. Its assets are `main.js`, `manifest.json`, and `styles.css`, identical to a local build of the tag, with verified build attestations.
 
 ## Review notes
 
