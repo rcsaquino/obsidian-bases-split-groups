@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Use Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Validate manifest
+        run: |
+          node -e '
+            const manifest = require("./manifest.json");
+            if (!/^[a-z0-9-]+$/.test(manifest.id)) throw new Error("Manifest id must use lowercase letters and hyphens.");
+            if (manifest.id.endsWith("plugin")) throw new Error("Manifest id cannot end with plugin.");
+            if (manifest.id.includes("obsidian")) throw new Error("Manifest id cannot contain obsidian.");
+            if (!/^\d+\.\d+\.\d+$/.test(manifest.version)) throw new Error("Manifest version must be x.y.z.");
+            if (!manifest.description.endsWith(".")) throw new Error("Manifest description must end with a period.");
+            if (manifest.description.length > 250) throw new Error("Manifest description must be 250 characters or fewer.");
+          '
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      - name: Check committed bundle
+        run: git diff --exit-code -- main.js
