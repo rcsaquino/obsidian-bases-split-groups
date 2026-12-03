@@ -43,46 +43,46 @@ const summary = (result) =>
 
 test("splits list values into one group per item", () => {
   const result = groups([
-    entry("Note1", { "note.category": [value("Finance"), value("Business")] }),
-    entry("Note2", { "note.category": [value("Finance")] }),
-    entry("Note3", { "note.category": [value("Personal")] }),
+    entry("Note1", { "note.category": [value("Red"), value("Blue")] }),
+    entry("Note2", { "note.category": [value("Red")] }),
+    entry("Note3", { "note.category": [value("Yellow")] }),
   ]);
 
   assert.deepEqual(summary(result), [
-    { key: "Business", files: ["Note1"] },
-    { key: "Finance", files: ["Note1", "Note2"] },
-    { key: "Personal", files: ["Note3"] },
+    { key: "Blue", files: ["Note1"] },
+    { key: "Red", files: ["Note1", "Note2"] },
+    { key: "Yellow", files: ["Note3"] },
   ]);
 });
 
 test("returns null when no entry has a list value", () => {
   const result = groups([
-    entry("Note1", { "note.category": value("Finance") }),
-    entry("Note2", { "note.category": value("Business") }),
+    entry("Note1", { "note.category": value("Red") }),
+    entry("Note2", { "note.category": value("Blue") }),
   ]);
 
   assert.equal(result, null);
 });
 
 test("keeps one copy of an entry when a list repeats an item", () => {
-  const result = groups([entry("Note1", { "note.category": [value("Finance"), value("Finance")] })]);
+  const result = groups([entry("Note1", { "note.category": [value("Red"), value("Red")] })]);
 
-  assert.deepEqual(summary(result), [{ key: "Finance", files: ["Note1"] }]);
+  assert.deepEqual(summary(result), [{ key: "Red", files: ["Note1"] }]);
 });
 
 test("groups missing and empty values under the keyless group, sorted last", () => {
   const entries = [
-    entry("Note1", { "note.category": [value("Finance")] }),
+    entry("Note1", { "note.category": [value("Red")] }),
     entry("Note2", { "note.category": [] }),
     entry("Note3", {}),
   ];
 
   assert.deepEqual(summary(groups(entries)), [
-    { key: "Finance", files: ["Note1"] },
+    { key: "Red", files: ["Note1"] },
     { key: null, files: ["Note2", "Note3"] },
   ]);
   assert.deepEqual(summary(groups(entries, { direction: "DESC" })), [
-    { key: "Finance", files: ["Note1"] },
+    { key: "Red", files: ["Note1"] },
     { key: null, files: ["Note2", "Note3"] },
   ]);
 });
@@ -104,7 +104,7 @@ test("DESC reverses keyed groups and keeps the keyless group last", () => {
 test("treats a NullValue-like item as the keyless group and sorts it last", () => {
   const nullValue = { toString: () => "", looseEquals: (other) => other === nullValue };
   const entries = [
-    entry("Note1", { "note.category": [value("Finance")] }),
+    entry("Note1", { "note.category": [value("Red")] }),
     entry("Note2", { "note.category": [nullValue] }),
   ];
 
@@ -114,18 +114,18 @@ test("treats a NullValue-like item as the keyless group and sorts it last", () =
   });
 
   assert.deepEqual(summary(result), [
-    { key: "Finance", files: ["Note1"] },
+    { key: "Red", files: ["Note1"] },
     { key: null, files: ["Note2"] },
   ]);
 });
 
 test("merges values that differ only by case", () => {
   const result = groups([
-    entry("Note1", { "note.category": [value("Finance")] }),
-    entry("Note2", { "note.category": [value("finance")] }),
+    entry("Note1", { "note.category": [value("Red")] }),
+    entry("Note2", { "note.category": [value("red")] }),
   ]);
 
-  assert.deepEqual(summary(result), [{ key: "Finance", files: ["Note1", "Note2"] }]);
+  assert.deepEqual(summary(result), [{ key: "Red", files: ["Note1", "Note2"] }]);
 });
 
 test("sorts numeric strings as numbers", () => {
@@ -142,24 +142,24 @@ test("sorts numeric strings as numbers", () => {
 
 test("groupOrder filters and orders groups, with null for the keyless group", () => {
   const entries = [
-    entry("Note1", { "note.category": [value("Finance"), value("Business")] }),
+    entry("Note1", { "note.category": [value("Red"), value("Blue")] }),
     entry("Note2", {}),
-    entry("Note3", { "note.category": [value("Personal")] }),
+    entry("Note3", { "note.category": [value("Yellow")] }),
   ];
 
-  const result = groups(entries, { groupOrder: ["business", null, "Finance"] });
+  const result = groups(entries, { groupOrder: ["blue", null, "Red"] });
 
   assert.deepEqual(summary(result), [
-    { key: "Business", files: ["Note1"] },
+    { key: "Blue", files: ["Note1"] },
     { key: null, files: ["Note2"] },
-    { key: "Finance", files: ["Note1"] },
+    { key: "Red", files: ["Note1"] },
   ]);
 });
 
 test("an empty groupOrder hides every group", () => {
   const entries = [
-    entry("Note1", { "note.category": [value("Finance")] }),
-    entry("Note2", { "note.category": [value("Business")] }),
+    entry("Note1", { "note.category": [value("Red")] }),
+    entry("Note2", { "note.category": [value("Blue")] }),
   ];
 
   assert.deepEqual(summary(groups(entries, { groupOrder: [] })), []);
@@ -167,12 +167,12 @@ test("an empty groupOrder hides every group", () => {
 
 test("a groupOrder with no matching group does not hide groups", () => {
   const entries = [
-    entry("Note1", { "note.category": [value("Finance")] }),
-    entry("Note2", { "note.category": [value("Business")] }),
+    entry("Note1", { "note.category": [value("Red")] }),
+    entry("Note2", { "note.category": [value("Blue")] }),
   ];
 
   assert.deepEqual(summary(groups(entries, { groupOrder: ["Archived", "Old"] })), [
-    { key: "Business", files: ["Note2"] },
-    { key: "Finance", files: ["Note1"] },
+    { key: "Blue", files: ["Note2"] },
+    { key: "Red", files: ["Note1"] },
   ]);
 });

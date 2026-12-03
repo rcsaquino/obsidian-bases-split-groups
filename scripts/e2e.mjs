@@ -15,9 +15,9 @@ const pluginId = "bases-split-groups";
 const toggleLabel = "One group per list item";
 
 const notes = {
-  "Note1.md": "---\narea:\n  - Finance\n  - Business\n---\n# Note 1\n",
-  "Note2.md": "---\narea:\n  - Finance\n---\n# Note 2\n",
-  "Note3.md": "---\narea:\n  - Business\n---\n# Note 3\n",
+  "Note1.md": "---\narea:\n  - Red\n  - Blue\n---\n# Note 1\n",
+  "Note2.md": "---\narea:\n  - Red\n---\n# Note 2\n",
+  "Note3.md": "---\narea:\n  - Blue\n---\n# Note 3\n",
   "Note4.md": "---\ntitle: No area\n---\n# Note 4\n",
 };
 const base = `filters:
@@ -55,8 +55,8 @@ views:
       - file.name
 `;
 
-const joinedKeys = ["Business", "Finance", "Finance, Business", null];
-const splitKeys = ["Business", "Finance", null];
+const joinedKeys = ["Blue", "Red", "Red, Blue", null];
+const splitKeys = ["Blue", "Red", null];
 
 function log(msg) {
   console.log(msg);
@@ -314,12 +314,12 @@ async function main() {
 
     const split = await groups(cdp);
     assert.deepEqual(split.map((g) => g.key), splitKeys, "on splits list values into groups");
-    assert.deepEqual(split[0].files, ["Note1.md", "Note3.md"], "shared note appears in Business");
-    assert.deepEqual(split[1].files, ["Note1.md", "Note2.md"], "shared note appears in Finance");
+    assert.deepEqual(split[0].files, ["Note1.md", "Note3.md"], "shared note appears in Blue");
+    assert.deepEqual(split[1].files, ["Note1.md", "Note2.md"], "shared note appears in Red");
     assert.deepEqual(split[2].files, ["Note4.md"], "keyless group still last");
     const splitHeadings = await headings(cdp);
     assert.equal(splitHeadings.length, 3, "rendered group headings");
-    assert.deepEqual(splitHeadings.slice(0, 2), ["Business", "Finance"]);
+    assert.deepEqual(splitHeadings.slice(0, 2), ["Blue", "Red"]);
     assert.equal(await cdp.eval(`document.querySelectorAll(".bases-group-heading").length`), 3, "three headings rendered");
     log("PASS UI toggle splits a note into multiple groups and renders them");
 
@@ -372,11 +372,11 @@ async function main() {
     await assertGroupToggleVisible(cdp);
     await closeMenu(cdp);
     await cdp.eval(
-      `(() => { const v = app.workspace.getLeavesOfType("bases")[0].view.controller.view; v.config.setGroupOrder(["Business", "Finance"]); return true; })()`,
+      `(() => { const v = app.workspace.getLeavesOfType("bases")[0].view.controller.view; v.config.setGroupOrder(["Blue", "Red"]); return true; })()`,
     );
     await sleep(1500);
     let manual = await groups(cdp);
-    assert.deepEqual(manual.map((x) => x.key), ["Business", "Finance"], "original manual order filters groups");
+    assert.deepEqual(manual.map((x) => x.key), ["Blue", "Red"], "original manual order filters groups");
     assert.deepEqual(manual[0].files, ["Note3.md"], "original manual order drops the unlisted joined value");
     await setSplit(cdp, true);
     let splitWithOriginalOrder = await groups(cdp);
@@ -384,12 +384,12 @@ async function main() {
     assert.deepEqual(splitWithOriginalOrder[1].files, ["Note1.md", "Note2.md"], "pre-existing manual order keeps the shared note");
     assert.deepEqual(
       await cdp.eval(`app.workspace.getLeavesOfType("bases")[0].view.controller.view.config.groupOrder`),
-      ["Business", "Finance"],
+      ["Blue", "Red"],
       "pre-existing manual order survives split mode",
     );
     await setSplit(cdp, false);
     manual = await groups(cdp);
-    assert.deepEqual(manual.map((x) => x.key), ["Business", "Finance"], "turning split off restores the pre-existing manual order");
+    assert.deepEqual(manual.map((x) => x.key), ["Blue", "Red"], "turning split off restores the pre-existing manual order");
     await cdp.eval(
       `(() => { const v = app.workspace.getLeavesOfType("bases")[0].view.controller.view; v.config.setGroupOrder(null); return true; })()`,
     );
@@ -400,22 +400,22 @@ async function main() {
 
     let kanbanHeads = await visibleKanbanColumns(cdp);
     assert.equal(kanbanHeads.length, 3, "kanban renders split columns");
-    assert.deepEqual(kanbanHeads.slice(1), ["Business", "Finance"]);
+    assert.deepEqual(kanbanHeads.slice(1), ["Blue", "Red"]);
 
     await cdp.eval(
-      `app.vault.modify(app.vault.getAbstractFileByPath("Note2.md"), "---\\narea:\\n  - Finance\\n  - Personal\\n---\\n# Note 2\\n")`,
+      `app.vault.modify(app.vault.getAbstractFileByPath("Note2.md"), "---\\narea:\\n  - Red\\n  - Yellow\\n---\\n# Note 2\\n")`,
     );
     await waitFor(async () => {
       const g = await groups(cdp);
-      return g.some((x) => x.key === "Personal" && x.files.includes("Note2.md"));
+      return g.some((x) => x.key === "Yellow" && x.files.includes("Note2.md"));
     }, 6000);
     const edited = await groups(cdp);
-    assert.deepEqual(edited.map((x) => x.key), ["Business", "Finance", "Personal", null], "note edit adds a group");
-    assert.deepEqual(edited[1].files, ["Note1.md", "Note2.md"], "edited note stays in Finance");
+    assert.deepEqual(edited.map((x) => x.key), ["Blue", "Red", "Yellow", null], "note edit adds a group");
+    assert.deepEqual(edited[1].files, ["Note1.md", "Note2.md"], "edited note stays in Red");
     log("PASS editing a note while split is on updates every group");
 
     await cdp.eval(
-      `app.vault.modify(app.vault.getAbstractFileByPath("Note2.md"), "---\\narea:\\n  - Finance\\n---\\n# Note 2\\n")`,
+      `app.vault.modify(app.vault.getAbstractFileByPath("Note2.md"), "---\\narea:\\n  - Red\\n---\\n# Note 2\\n")`,
     );
     await waitFor(async () => {
       const g = await groups(cdp);
@@ -423,13 +423,13 @@ async function main() {
     }, 6000);
     log("PASS reverting the note edit restores the split groups");
     await cdp.eval(
-      `(() => { const v = app.workspace.getLeavesOfType("bases")[0].view.controller.view; v.config.setGroupOrder(["Finance", "Business"]); return true; })()`,
+      `(() => { const v = app.workspace.getLeavesOfType("bases")[0].view.controller.view; v.config.setGroupOrder(["Red", "Blue"]); return true; })()`,
     );
     await sleep(1500);
     let k = await groups(cdp);
-    assert.deepEqual(k.map((x) => x.key), ["Finance", "Business"], "split column order applies");
-    assert.deepEqual(k[0].files, ["Note1.md", "Note2.md"], "ordered Finance column keeps every note");
-    assert.deepEqual(k[1].files, ["Note1.md", "Note3.md"], "ordered Business column keeps every note");
+    assert.deepEqual(k.map((x) => x.key), ["Red", "Blue"], "split column order applies");
+    assert.deepEqual(k[0].files, ["Note1.md", "Note2.md"], "ordered Red column keeps every note");
+    assert.deepEqual(k[1].files, ["Note1.md", "Note3.md"], "ordered Blue column keeps every note");
     const originalOrder = await cdp.eval(
       `app.workspace.getLeavesOfType("bases")[0].view.controller.view.config.groupOrder`,
     );
@@ -438,10 +438,10 @@ async function main() {
       await cdp.eval(
         `app.workspace.getLeavesOfType("bases")[0].view.controller.view.config.get("splitListGroupOrder")`,
       ),
-      ["Finance", "Business"],
+      ["Red", "Blue"],
       "split order is stored separately",
     );
-    assert.deepEqual(await visibleKanbanColumns(cdp), ["Finance", "Business"], "kanban renders the split order");
+    assert.deepEqual(await visibleKanbanColumns(cdp), ["Red", "Blue"], "kanban renders the split order");
     log("PASS Kanban column order works in split mode without dropping notes");
 
     await cdp.eval(
