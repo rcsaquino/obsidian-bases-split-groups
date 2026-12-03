@@ -264,7 +264,7 @@ async function main() {
   await fs.writeFile(path.join(vault, "Test.base"), base);
   await fs.writeFile(path.join(vault, ".obsidian", "community-plugins.json"), JSON.stringify([pluginId], null, 2));
   await fs.writeFile(path.join(vault, ".obsidian", "app.json"), JSON.stringify({ legacyEditor: false }, null, 2));
-  for (const file of ["main.js", "manifest.json"]) {
+  for (const file of ["main.js", "manifest.json", "styles.css"]) {
     await fs.copyFile(path.join(repo, file), path.join(vault, ".obsidian", "plugins", pluginId, file));
   }
   await fs.writeFile(

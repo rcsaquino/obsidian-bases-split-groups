@@ -1,12 +1,42 @@
 {
-  "name": "bases-split-groups",
-  "version": "0.1.0",
+  "name": "obsidian-bases-split-groups",
+  "version": "1.0.0",
+  "description": "One group per list item for Obsidian Bases. A note with category [Finance, Business] appears under both groups instead of one joined group. Per-view toggle in the Group menu.",
   "private": true,
+  "main": "main.js",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rcsaquino/obsidian-bases-split-groups.git"
+  },
+  "homepage": "https://github.com/rcsaquino/obsidian-bases-split-groups#readme",
+  "bugs": {
+    "url": "https://github.com/rcsaquino/obsidian-bases-split-groups/issues"
+  },
+  "author": "rcsaquino (https://github.com/rcsaquino)",
+  "license": "MIT",
+  "funding": {
+    "type": "ko-fi",
+    "url": "https://ko-fi.com/rcsaquino"
+  },
+  "keywords": [
+    "obsidian",
+    "obsidian-plugin",
+    "obsidian-bases",
+    "bases",
+    "group-by",
+    "list-property",
+    "multiple-groups",
+    "pkm",
+    "notes",
+    "typescript"
+  ],
   "scripts": {
+    "dev": "node esbuild.config.mjs --watch",
     "build": "node esbuild.config.mjs --production",
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/*.test.mjs",
-    "e2e": "node esbuild.config.mjs --production && node scripts/e2e.mjs ."
+    "e2e": "node esbuild.config.mjs --production && node scripts/e2e.mjs .",
+    "version": "node version-bump.mjs"
   },
   "engines": {
     "node": ">=22.18"
