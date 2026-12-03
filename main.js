@@ -311,12 +311,6 @@ var BasesSplitGroupsPlugin = class extends import_obsidian.Plugin {
     );
     if (!content) return;
     const row = content.createDiv({ cls: `bases-toolbar-menu-item ${GROUP_ROW_CLASS}` });
-    row.setCssStyles({
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "space-between",
-      gap: "var(--size-4-2)"
-    });
     row.createDiv({ cls: "bases-toolbar-menu-item-info" }).createDiv({ cls: "bases-toolbar-menu-item-name", text: SPLIT_TOGGLE_LABEL });
     const toggle = new import_obsidian.ToggleComponent(row.createDiv());
     toggle.toggleEl.setAttribute("aria-label", SPLIT_TOGGLE_LABEL);
