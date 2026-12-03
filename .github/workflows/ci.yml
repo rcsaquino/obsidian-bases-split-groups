@@ -32,6 +32,7 @@ jobs:
             if (!/^\d+\.\d+\.\d+$/.test(manifest.version)) throw new Error("Manifest version must be x.y.z.");
             if (!manifest.description.endsWith(".")) throw new Error("Manifest description must end with a period.");
             if (manifest.description.length > 250) throw new Error("Manifest description must be 250 characters or fewer.");
+            if (/obsidian/i.test(manifest.description)) throw new Error("Manifest description must not include the word Obsidian.");
           '
 
       - name: Typecheck

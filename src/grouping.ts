@@ -109,5 +109,6 @@ function sameValue(left: ValueLike | null, right: ValueLike | null): boolean {
 function orderMatches(raw: unknown, key: ValueLike | null): boolean {
   if (raw === null || raw === undefined) return key === null;
   if (key === null) return false;
+  if (typeof raw !== "string" && typeof raw !== "number" && typeof raw !== "boolean") return false;
   return String(raw).toLowerCase() === key.toString().toLowerCase();
 }

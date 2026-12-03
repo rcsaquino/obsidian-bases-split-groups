@@ -11,7 +11,9 @@ import {
   isListProperty,
   ownGetter,
   ownMethod,
+  prototypeOf,
   splitCache,
+  wrapMethod,
 } from "./internals";
 import type {
   GroupConstructor,
@@ -112,12 +114,12 @@ export default class BasesSplitGroupsPlugin extends Plugin {
     if (!bases) return;
     this.bases = bases;
 
-    const registerView = bases.registerView;
-    if (typeof registerView === "function") {
+    const registerView = bases.registerView?.bind(bases);
+    if (registerView) {
       const own = Object.getOwnPropertyDescriptor(bases, "registerView") ?? null;
       bases.registerView = (viewId, registration) => {
         this.patchRegistration(registration);
-        registerView.call(bases, viewId, registration);
+        registerView(viewId, registration);
       };
       this.registerViewRestore = { hadOwn: own !== null, descriptor: own };
     }
@@ -150,20 +152,18 @@ export default class BasesSplitGroupsPlugin extends Plugin {
 
   private patchGroupMenu(groupMenu: InternalGroupMenu | undefined): void {
     if (!groupMenu) return;
-    const proto: object = Object.getPrototypeOf(groupMenu);
-    if (!this.patchedGroupMenuPrototypes.has(proto)) {
-      const createPage = ownMethod<InternalGroupMenu, [unknown]>(proto, "createPage");
+    const proto = prototypeOf(groupMenu);
+    if (proto && !this.patchedGroupMenuPrototypes.has(proto)) {
+      const createPage = ownMethod<InternalGroupMenu, [unknown], InternalGroupPage>(proto, "createPage");
       if (createPage) {
         this.patchedGroupMenuPrototypes.add(proto);
-        const original = createPage.call;
-        const plugin = this;
         Object.defineProperty(proto, "createPage", {
           ...createPage.descriptor,
-          value: function (this: InternalGroupMenu, menu: unknown): InternalGroupPage {
-            const page = createPage.call(this, menu) as InternalGroupPage;
-            plugin.patchGroupPage(page);
+          value: wrapMethod<InternalGroupMenu, [unknown], InternalGroupPage>((self, menu) => {
+            const page = createPage.call(self, menu);
+            this.patchGroupPage(page);
             return page;
-          },
+          }),
         });
         this.restoredDescriptors.push({ target: proto, name: "createPage", descriptor: createPage.descriptor });
       }
@@ -174,19 +174,17 @@ export default class BasesSplitGroupsPlugin extends Plugin {
   }
 
   private patchGroupPage(page: InternalGroupPage): boolean {
-    const proto: object = Object.getPrototypeOf(page);
-    if (this.patchedGroupPages.has(proto)) return false;
+    const proto = prototypeOf(page);
+    if (!proto || this.patchedGroupPages.has(proto)) return false;
     const renderGroupBy = ownMethod<InternalGroupPage, []>(proto, "renderGroupBy");
     if (!renderGroupBy) return false;
     this.patchedGroupPages.add(proto);
-    const original = renderGroupBy.call;
-    const plugin = this;
     Object.defineProperty(proto, "renderGroupBy", {
       ...renderGroupBy.descriptor,
-      value: function (this: InternalGroupPage): void {
-        original(this);
-        plugin.renderGroupToggle(this);
-      },
+      value: wrapMethod<InternalGroupPage, []>((self) => {
+        renderGroupBy.call(self);
+        this.renderGroupToggle(self);
+      }),
     });
     this.restoredDescriptors.push({ target: proto, name: "renderGroupBy", descriptor: renderGroupBy.descriptor });
     return true;
@@ -215,18 +213,17 @@ export default class BasesSplitGroupsPlugin extends Plugin {
   }
 
   private patchControllerPrototype(controller: InternalController): void {
-    const proto: object = Object.getPrototypeOf(controller);
-    if (this.patchedControllerPrototypes.has(proto)) return;
+    const proto = prototypeOf(controller);
+    if (!proto || this.patchedControllerPrototypes.has(proto)) return;
     const notifyView = ownMethod<InternalController, []>(proto, "notifyView");
     if (!notifyView) return;
     this.patchedControllerPrototypes.add(proto);
     const original = notifyView.call;
-    const plugin = this;
     Object.defineProperty(proto, "notifyView", {
       ...notifyView.descriptor,
-      value: function (this: InternalController): void {
-        plugin.handleNotifyView(this, original);
-      },
+      value: wrapMethod<InternalController, []>((self) => {
+        this.handleNotifyView(self, original);
+      }),
     });
     this.restoredDescriptors.push({ target: proto, name: "notifyView", descriptor: notifyView.descriptor });
   }
@@ -261,53 +258,46 @@ export default class BasesSplitGroupsPlugin extends Plugin {
 
   private patchConfigPrototype(config: InternalViewConfig | undefined): void {
     if (!config) return;
-    const proto: object = Object.getPrototypeOf(config);
-    if (this.patchedConfigPrototypes.has(proto)) return;
+    const proto = prototypeOf(config);
+    if (!proto || this.patchedConfigPrototypes.has(proto)) return;
     const setGroupOrder = ownMethod<InternalViewConfig, [unknown[] | null]>(proto, "setGroupOrder");
     if (!setGroupOrder) return;
     this.patchedConfigPrototypes.add(proto);
     const original = setGroupOrder.call;
-    const plugin = this;
     Object.defineProperty(proto, "setGroupOrder", {
       ...setGroupOrder.descriptor,
-      value: function (this: InternalViewConfig, keys: unknown[] | null): void {
-        plugin.handleSetGroupOrder(this, keys, original);
-      },
+      value: wrapMethod<InternalViewConfig, [unknown[] | null]>((self, keys) => {
+        this.handleSetGroupOrder(self, keys, original);
+      }),
     });
     this.restoredDescriptors.push({ target: proto, name: "setGroupOrder", descriptor: setGroupOrder.descriptor });
   }
 
   private patchKanbanPrototype(view: InternalView): void {
-    const proto: object = Object.getPrototypeOf(view);
-    if (this.patchedKanbanPrototypes.has(proto)) return;
+    const proto = prototypeOf(view);
+    if (!proto || this.patchedKanbanPrototypes.has(proto)) return;
     const isManualSort = ownGetter<InternalView, boolean>(proto, "isManualSort");
     if (!isManualSort) return;
     this.patchedKanbanPrototypes.add(proto);
     const original = isManualSort.get;
-    const plugin = this;
     Object.defineProperty(proto, "isManualSort", {
       ...isManualSort.descriptor,
-      get: function (this: InternalView): boolean {
-        return plugin.handleIsManualSort(this, original);
-      },
+      get: wrapMethod<InternalView, [], boolean>((self) => this.handleIsManualSort(self, original)),
     });
     this.restoredDescriptors.push({ target: proto, name: "isManualSort", descriptor: isManualSort.descriptor });
   }
 
   private patchQueryResult(data: InternalQueryResult | undefined): boolean {
     if (!data) return false;
-    const proto: object = Object.getPrototypeOf(data);
-    if (this.patchedQueryResultPrototypes.has(proto)) return false;
+    const proto = prototypeOf(data);
+    if (!proto || this.patchedQueryResultPrototypes.has(proto)) return false;
     const groupedData = ownGetter<InternalQueryResult, GroupLike[]>(proto, "groupedData");
     if (!groupedData) return false;
     this.patchedQueryResultPrototypes.add(proto);
     const original = groupedData.get;
-    const plugin = this;
     Object.defineProperty(proto, "groupedData", {
       ...groupedData.descriptor,
-      get: function (this: InternalQueryResult): GroupLike[] {
-        return plugin.splitGroupedData(this, original);
-      },
+      get: wrapMethod<InternalQueryResult, [], GroupLike[]>((self) => this.splitGroupedData(self, original)),
     });
     this.restoredDescriptors.push({ target: proto, name: "groupedData", descriptor: groupedData.descriptor });
     return true;

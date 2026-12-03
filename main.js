@@ -94,6 +94,7 @@ function sameValue(left, right) {
 function orderMatches(raw, key) {
   if (raw === null || raw === void 0) return key === null;
   if (key === null) return false;
+  if (typeof raw !== "string" && typeof raw !== "number" && typeof raw !== "boolean") return false;
   return String(raw).toLowerCase() === key.toString().toLowerCase();
 }
 
@@ -145,8 +146,15 @@ function ownMethod(target, name) {
 function ownGetter(target, name) {
   const descriptor = Object.getOwnPropertyDescriptor(target, name);
   if (!(descriptor == null ? void 0 : descriptor.get)) return null;
-  const getter = descriptor.get;
-  return { descriptor, get: (self) => getter.call(self) };
+  return { descriptor, get: (self) => descriptor.get.call(self) };
+}
+function prototypeOf(value) {
+  return Reflect.getPrototypeOf(value);
+}
+function wrapMethod(impl) {
+  return function(...args) {
+    return impl(this, ...args);
+  };
 }
 function groupConstructor(group) {
   if (!group) return null;
@@ -222,21 +230,21 @@ var BasesSplitGroupsPlugin = class extends import_obsidian.Plugin {
     }
   }
   patchBases() {
-    var _a, _b;
+    var _a, _b, _c;
     if (this.bases) return;
     const bases = getBasesPlugin(this.app);
     if (!bases) return;
     this.bases = bases;
-    const registerView = bases.registerView;
-    if (typeof registerView === "function") {
-      const own = (_a = Object.getOwnPropertyDescriptor(bases, "registerView")) != null ? _a : null;
+    const registerView = (_a = bases.registerView) == null ? void 0 : _a.bind(bases);
+    if (registerView) {
+      const own = (_b = Object.getOwnPropertyDescriptor(bases, "registerView")) != null ? _b : null;
       bases.registerView = (viewId, registration) => {
         this.patchRegistration(registration);
-        registerView.call(bases, viewId, registration);
+        registerView(viewId, registration);
       };
       this.registerViewRestore = { hadOwn: own !== null, descriptor: own };
     }
-    const registrations = (_b = bases.getRegistrations) == null ? void 0 : _b.call(bases);
+    const registrations = (_c = bases.getRegistrations) == null ? void 0 : _c.call(bases);
     if (registrations) {
       for (const registration of Object.values(registrations)) this.patchRegistration(registration);
     }
@@ -260,20 +268,18 @@ var BasesSplitGroupsPlugin = class extends import_obsidian.Plugin {
   }
   patchGroupMenu(groupMenu) {
     if (!groupMenu) return;
-    const proto = Object.getPrototypeOf(groupMenu);
-    if (!this.patchedGroupMenuPrototypes.has(proto)) {
+    const proto = prototypeOf(groupMenu);
+    if (proto && !this.patchedGroupMenuPrototypes.has(proto)) {
       const createPage = ownMethod(proto, "createPage");
       if (createPage) {
         this.patchedGroupMenuPrototypes.add(proto);
-        const original = createPage.call;
-        const plugin = this;
         Object.defineProperty(proto, "createPage", {
           ...createPage.descriptor,
-          value: function(menu) {
-            const page = createPage.call(this, menu);
-            plugin.patchGroupPage(page);
+          value: wrapMethod((self, menu) => {
+            const page = createPage.call(self, menu);
+            this.patchGroupPage(page);
             return page;
-          }
+          })
         });
         this.restoredDescriptors.push({ target: proto, name: "createPage", descriptor: createPage.descriptor });
       }
@@ -283,19 +289,17 @@ var BasesSplitGroupsPlugin = class extends import_obsidian.Plugin {
     }
   }
   patchGroupPage(page) {
-    const proto = Object.getPrototypeOf(page);
-    if (this.patchedGroupPages.has(proto)) return false;
+    const proto = prototypeOf(page);
+    if (!proto || this.patchedGroupPages.has(proto)) return false;
     const renderGroupBy = ownMethod(proto, "renderGroupBy");
     if (!renderGroupBy) return false;
     this.patchedGroupPages.add(proto);
-    const original = renderGroupBy.call;
-    const plugin = this;
     Object.defineProperty(proto, "renderGroupBy", {
       ...renderGroupBy.descriptor,
-      value: function() {
-        original(this);
-        plugin.renderGroupToggle(this);
-      }
+      value: wrapMethod((self) => {
+        renderGroupBy.call(self);
+        this.renderGroupToggle(self);
+      })
     });
     this.restoredDescriptors.push({ target: proto, name: "renderGroupBy", descriptor: renderGroupBy.descriptor });
     return true;
@@ -320,18 +324,17 @@ var BasesSplitGroupsPlugin = class extends import_obsidian.Plugin {
     });
   }
   patchControllerPrototype(controller) {
-    const proto = Object.getPrototypeOf(controller);
-    if (this.patchedControllerPrototypes.has(proto)) return;
+    const proto = prototypeOf(controller);
+    if (!proto || this.patchedControllerPrototypes.has(proto)) return;
     const notifyView = ownMethod(proto, "notifyView");
     if (!notifyView) return;
     this.patchedControllerPrototypes.add(proto);
     const original = notifyView.call;
-    const plugin = this;
     Object.defineProperty(proto, "notifyView", {
       ...notifyView.descriptor,
-      value: function() {
-        plugin.handleNotifyView(this, original);
-      }
+      value: wrapMethod((self) => {
+        this.handleNotifyView(self, original);
+      })
     });
     this.restoredDescriptors.push({ target: proto, name: "notifyView", descriptor: notifyView.descriptor });
   }
@@ -365,51 +368,44 @@ var BasesSplitGroupsPlugin = class extends import_obsidian.Plugin {
   }
   patchConfigPrototype(config) {
     if (!config) return;
-    const proto = Object.getPrototypeOf(config);
-    if (this.patchedConfigPrototypes.has(proto)) return;
+    const proto = prototypeOf(config);
+    if (!proto || this.patchedConfigPrototypes.has(proto)) return;
     const setGroupOrder = ownMethod(proto, "setGroupOrder");
     if (!setGroupOrder) return;
     this.patchedConfigPrototypes.add(proto);
     const original = setGroupOrder.call;
-    const plugin = this;
     Object.defineProperty(proto, "setGroupOrder", {
       ...setGroupOrder.descriptor,
-      value: function(keys) {
-        plugin.handleSetGroupOrder(this, keys, original);
-      }
+      value: wrapMethod((self, keys) => {
+        this.handleSetGroupOrder(self, keys, original);
+      })
     });
     this.restoredDescriptors.push({ target: proto, name: "setGroupOrder", descriptor: setGroupOrder.descriptor });
   }
   patchKanbanPrototype(view) {
-    const proto = Object.getPrototypeOf(view);
-    if (this.patchedKanbanPrototypes.has(proto)) return;
+    const proto = prototypeOf(view);
+    if (!proto || this.patchedKanbanPrototypes.has(proto)) return;
     const isManualSort = ownGetter(proto, "isManualSort");
     if (!isManualSort) return;
     this.patchedKanbanPrototypes.add(proto);
     const original = isManualSort.get;
-    const plugin = this;
     Object.defineProperty(proto, "isManualSort", {
       ...isManualSort.descriptor,
-      get: function() {
-        return plugin.handleIsManualSort(this, original);
-      }
+      get: wrapMethod((self) => this.handleIsManualSort(self, original))
     });
     this.restoredDescriptors.push({ target: proto, name: "isManualSort", descriptor: isManualSort.descriptor });
   }
   patchQueryResult(data) {
     if (!data) return false;
-    const proto = Object.getPrototypeOf(data);
-    if (this.patchedQueryResultPrototypes.has(proto)) return false;
+    const proto = prototypeOf(data);
+    if (!proto || this.patchedQueryResultPrototypes.has(proto)) return false;
     const groupedData = ownGetter(proto, "groupedData");
     if (!groupedData) return false;
     this.patchedQueryResultPrototypes.add(proto);
     const original = groupedData.get;
-    const plugin = this;
     Object.defineProperty(proto, "groupedData", {
       ...groupedData.descriptor,
-      get: function() {
-        return plugin.splitGroupedData(this, original);
-      }
+      get: wrapMethod((self) => this.splitGroupedData(self, original))
     });
     this.restoredDescriptors.push({ target: proto, name: "groupedData", descriptor: groupedData.descriptor });
     return true;

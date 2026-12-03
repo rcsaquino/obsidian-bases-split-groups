@@ -62,9 +62,9 @@ export interface InternalBasesPlugin {
   registerView?(viewId: string, registration: BasesViewRegistration): void;
 }
 
-export interface OwnMethod<Self, Args extends unknown[]> {
+export interface OwnMethod<Self, Args extends unknown[], Result = unknown> {
   descriptor: PropertyDescriptor;
-  call: (self: Self, ...args: Args) => unknown;
+  call: (self: Self, ...args: Args) => Result;
 }
 
 export interface OwnGetter<Self, Result> {
@@ -76,7 +76,7 @@ export function getBasesPlugin(app: App): InternalBasesPlugin | null {
   const internalPlugins = (app as unknown as { internalPlugins?: { getEnabledPluginById?(id: string): unknown } })
     .internalPlugins;
   const plugin = internalPlugins?.getEnabledPluginById?.("bases");
-  return typeof plugin === "object" && plugin !== null ? (plugin as InternalBasesPlugin) : null;
+  return typeof plugin === "object" && plugin !== null ? plugin : null;
 }
 
 export function getOpenControllers(app: App): InternalController[] {
@@ -120,19 +120,33 @@ export function isListProperty(app: App, propertyId: string): boolean {
   }
 }
 
-export function ownMethod<Self, Args extends unknown[]>(target: object, name: string): OwnMethod<Self, Args> | null {
+export function ownMethod<Self, Args extends unknown[], Result = unknown>(
+  target: object,
+  name: string,
+): OwnMethod<Self, Args, Result> | null {
   const descriptor = Object.getOwnPropertyDescriptor(target, name);
   const value: unknown = descriptor?.value;
   if (!descriptor || typeof value !== "function") return null;
-  const method = value as (this: Self, ...args: Args) => unknown;
+  const method = value as (this: Self, ...args: Args) => Result;
   return { descriptor, call: (self, ...args) => method.call(self, ...args) };
 }
 
 export function ownGetter<Self, Result>(target: object, name: string): OwnGetter<Self, Result> | null {
   const descriptor = Object.getOwnPropertyDescriptor(target, name);
   if (!descriptor?.get) return null;
-  const getter = descriptor.get as (this: Self) => Result;
-  return { descriptor, get: (self) => getter.call(self) };
+  return { descriptor, get: (self) => descriptor.get!.call(self) as Result };
+}
+
+export function prototypeOf(value: object): object | null {
+  return Reflect.getPrototypeOf(value);
+}
+
+export function wrapMethod<Self, Args extends unknown[], Result = void>(
+  impl: (self: Self, ...args: Args) => Result,
+): (this: Self, ...args: Args) => Result {
+  return function (this: Self, ...args: Args): Result {
+    return impl(this, ...args);
+  };
 }
 
 export function groupConstructor(group: unknown): GroupConstructor | null {

@@ -1,9 +1,9 @@
 {
   "id": "bases-split-groups",
   "name": "Bases Split Groups",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "minAppVersion": "1.15.1",
-  "description": "Split a list property in Obsidian Bases so every list item becomes its own group and a note can appear in multiple groups. Adds a per-view toggle to the Group menu.",
+  "description": "Split a list property into one group per value in Bases, so a note can appear in multiple groups. Adds a per-view toggle to the Group menu.",
   "author": "rcsaquino",
   "authorUrl": "https://github.com/rcsaquino",
   "fundingUrl": "https://ko-fi.com/rcsaquino",

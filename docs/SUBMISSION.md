@@ -11,22 +11,23 @@ Repository: [rcsaquino/obsidian-bases-split-groups](https://github.com/rcsaquino
 - [x] GitHub release `1.0.0` is published: <https://github.com/rcsaquino/obsidian-bases-split-groups/releases/tag/1.0.0>
 - [x] Release assets verified against the repository: `main.js`, `manifest.json`, `styles.css`.
 - [x] Plugin ID `bases-split-groups` is not in the community plugin list.
-- [ ] Submit through community.obsidian.md with the Obsidian account. This is the only remaining step.
+- [x] Directory review findings are fixed in `1.0.1`.
+- [ ] Publish release `1.0.1`, then resubmit through community.obsidian.md with the Obsidian account. This is the only remaining step.
 
 ## Ready in the repo
 
 - [x] Public source repository with a `README.md`, `LICENSE`, and `manifest.json` in the root.
 - [x] Manifest id `bases-split-groups`. It is unique in the directory and contains only lowercase letters and hyphens.
 - [x] Manifest name `Bases Split Groups`. It does not contain "Obsidian" or "Plugin".
-- [x] Description is under 250 characters and ends with a period.
+- [x] Description is under 250 characters, ends with a period, and does not include the word "Obsidian".
 - [x] `minAppVersion` is the tested version, `1.15.1`.
 - [x] `authorUrl` points to the maintainer's GitHub profile.
 - [x] `fundingUrl` points to the maintainer's Ko-fi, which is allowed for financial support.
 - [x] `isDesktopOnly` is `false`. The plugin uses no Node.js or Electron APIs.
-- [x] `versions.json` maps `1.0.0` to `1.15.1`.
+- [x] `versions.json` maps `1.0.0` and `1.0.1` to `1.15.1`.
 - [x] `styles.css` is a real file. No inline styles.
-- [x] CI covers manifest validation, typecheck, unit tests, build, and a current-bundle check.
-- [x] Release workflow builds and uploads `main.js`, `manifest.json`, and `styles.css` for the tag.
+- [x] CI covers manifest validation (including the description word check), typecheck, unit tests, build, and a current-bundle check.
+- [x] Release workflow builds and uploads `main.js`, `manifest.json`, and `styles.css`, and attests their build provenance.
 - [x] Release `1.0.0` is published with all three assets.
 
 ## Submission copy
@@ -36,8 +37,14 @@ Use this if the directory form asks for the repository and description.
 ```text
 Repository: https://github.com/rcsaquino/obsidian-bases-split-groups
 Name: Bases Split Groups
-Description: Split a list property in Obsidian Bases so every list item becomes its own group and a note can appear in multiple groups. Adds a per-view toggle to the Group menu.
+Description: Split a list property into one group per value in Bases, so a note can appear in multiple groups. Adds a per-view toggle to the Group menu.
 ```
+
+## Review findings fixed in 1.0.1
+
+- Manifest description no longer repeats "Obsidian".
+- The reported type-aware lint findings are fixed.
+- Release assets carry GitHub artifact attestations.
 
 ## Maintainer steps
 
@@ -48,13 +55,13 @@ These need the Obsidian account and cannot be done from the repository.
 3. Add the plugin, point it at `https://github.com/rcsaquino/obsidian-bases-split-groups`, and submit.
 4. Address any automated review feedback. Fixes require a new version and a new GitHub release with a matching tag.
 
-The `1.0.0` release is already published, not a draft. Its assets are `main.js`, `manifest.json`, and `styles.css`.
+The `1.0.0` release is published. `1.0.1` carries the review fixes; publish it before resubmitting. Its assets are `main.js`, `manifest.json`, and `styles.css`.
 
 ## Review notes
 
 Paste this into the submission notes if the form asks for context.
 
-> Bases Split Groups adds a per-view toggle to the Bases Group menu. It is only shown for note properties whose type is List. The plugin uses internal Bases hooks because there is no public group-by API; every hook is guarded and restored on unload, and the plugin falls back to the default grouping when an internal shape is missing. It makes no network requests, collects no telemetry, reads no files outside the vault, and writes only the `.base` view keys `splitListGroups` and `splitListGroupOrder`. The name is qualified and does not use "Obsidian" or "Plugin". Styling comes from Obsidian CSS variables and components.
+> Bases Split Groups adds a per-view toggle to the Bases Group menu. It is only shown for note properties whose type is List. The plugin uses internal Bases hooks because there is no public group-by API; every hook is guarded and restored on unload, and the plugin falls back to the default grouping when an internal shape is missing. It makes no network requests, collects no telemetry, reads no files outside the vault, and writes only the `.base` view keys `splitListGroups` and `splitListGroupOrder`. The name and description are qualified and do not use "Obsidian". Styling comes from Obsidian CSS variables and components.
 
 ## After publication
 
