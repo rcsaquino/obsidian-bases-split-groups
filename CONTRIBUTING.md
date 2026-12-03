@@ -26,7 +26,7 @@ npm run build
 npm run e2e
 ```
 
-The harness creates a temporary vault, installs the built plugin, and drives a real Obsidian instance over the DevTools protocol. It needs a desktop session, the `obsidian` launcher, and a free port 9223. It covers the Group menu toggle, list-type gating, all four view types, note edits, manual column order, per-view settings, and plugin unload.
+The end-to-end test creates a temporary vault, installs the built plugin, and drives a real Obsidian instance over the DevTools protocol. It needs a desktop session, the `obsidian` launcher, and a free port 9223. It covers the Group menu toggle, list-type gating, all four view types, note edits, manual column order, per-view settings, and plugin unload.
 
 ## Code layout
 

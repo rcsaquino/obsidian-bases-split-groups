@@ -13,4 +13,4 @@ Initial public release.
 - Shows the toggle only for note properties whose type is List.
 - Supports Table, Cards, List, and Kanban views.
 - Separate `splitListGroupOrder` key for manual column order in split mode, leaving the original `groupOrder` untouched.
-- Unit tests and a real-Obsidian end-to-end harness.
+- Unit tests and a real-Obsidian end-to-end test.

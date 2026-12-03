@@ -1,7 +1,7 @@
 {
   "name": "obsidian-bases-split-groups",
   "version": "1.0.0",
-  "description": "One group per list item for Obsidian Bases. A note with category [Finance, Business] appears under both groups instead of one joined group. Per-view toggle in the Group menu.",
+  "description": "Put each list item in its own Obsidian Bases group. A note can appear in several groups instead of one joined group. Each view has a toggle in the Group menu.",
   "private": true,
   "main": "main.js",
   "repository": {
