@@ -1,6 +1,6 @@
 # Bases Split Groups
 
-**One group per list item for Obsidian Bases.** A note can appear in every group its list values name, instead of one joined group.
+**One group per list item for Obsidian Bases.** A note can appear in every group named by its list values, instead of one joined group.
 
 [![Release](https://img.shields.io/github/v/release/rcsaquino/obsidian-bases-split-groups?display_name=tag&sort=semver)](https://github.com/rcsaquino/obsidian-bases-split-groups/releases)
 [![CI](https://github.com/rcsaquino/obsidian-bases-split-groups/actions/workflows/ci.yml/badge.svg)](https://github.com/rcsaquino/obsidian-bases-split-groups/actions/workflows/ci.yml)
@@ -12,7 +12,7 @@ Bases Split Groups is a community plugin for [Obsidian Bases](https://help.obsid
 
 ## What it does
 
-Bases groups a list property by the whole value. A note with two categories appears in one joined group. That group matches only the exact list, and the note cannot appear in two groups at once.
+Bases groups a list property by the whole value. A note with two categories appears in one joined group. That group appears only when the list matches exactly, and the note cannot appear in two groups at once.
 
 Bases Split Groups changes that behavior for List properties. With the toggle on, each list item becomes a group. The note appears in every group it names.
 
@@ -49,7 +49,7 @@ Add `rcsaquino/obsidian-bases-split-groups` in [BRAT](https://github.com/TfTHack
 
 1. Download `main.js`, `manifest.json`, and `styles.css` from the [latest release](https://github.com/rcsaquino/obsidian-bases-split-groups/releases/latest).
 2. Copy them into `<vault>/.obsidian/plugins/bases-split-groups/`.
-3. Enable Bases Split Groups in Settings, then Community plugins.
+3. Open Settings, select Community plugins, then enable Bases Split Groups.
 
 Requires Obsidian 1.15.1 or later.
 
