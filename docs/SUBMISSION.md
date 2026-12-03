@@ -4,6 +4,15 @@ The current submission flow is at [community.obsidian.md](https://community.obsi
 
 Repository: [rcsaquino/obsidian-bases-split-groups](https://github.com/rcsaquino/obsidian-bases-split-groups)
 
+## Current status
+
+- [x] Public repository: <https://github.com/rcsaquino/obsidian-bases-split-groups>
+- [x] `main` is the default branch and CI is green.
+- [x] GitHub release `1.0.0` is published: <https://github.com/rcsaquino/obsidian-bases-split-groups/releases/tag/1.0.0>
+- [x] Release assets verified against the repository: `main.js`, `manifest.json`, `styles.css`.
+- [x] Plugin ID `bases-split-groups` is not in the community plugin list.
+- [ ] Submit through community.obsidian.md with the Obsidian account. This is the only remaining step.
+
 ## Ready in the repo
 
 - [x] Public source repository with a `README.md`, `LICENSE`, and `manifest.json` in the root.
@@ -18,6 +27,17 @@ Repository: [rcsaquino/obsidian-bases-split-groups](https://github.com/rcsaquino
 - [x] `styles.css` is a real file. No inline styles.
 - [x] CI covers manifest validation, typecheck, unit tests, build, and a current-bundle check.
 - [x] Release workflow builds and uploads `main.js`, `manifest.json`, and `styles.css` for the tag.
+- [x] Release `1.0.0` is published with all three assets.
+
+## Submission copy
+
+Use this if the directory form asks for the repository and description.
+
+```text
+Repository: https://github.com/rcsaquino/obsidian-bases-split-groups
+Name: Bases Split Groups
+Description: Split a list property in Obsidian Bases so every list item becomes its own group and a note can appear in multiple groups. Adds a per-view toggle to the Group menu.
+```
 
 ## Maintainer steps
 
@@ -28,17 +48,13 @@ These need the Obsidian account and cannot be done from the repository.
 3. Add the plugin, point it at `https://github.com/rcsaquino/obsidian-bases-split-groups`, and submit.
 4. Address any automated review feedback. Fixes require a new version and a new GitHub release with a matching tag.
 
-Before submitting, confirm the `1.0.0` release is published, not a draft, and has these assets:
-
-- `main.js`
-- `manifest.json`
-- `styles.css`
+The `1.0.0` release is already published, not a draft. Its assets are `main.js`, `manifest.json`, and `styles.css`.
 
 ## Review notes
 
 Paste this into the submission notes if the form asks for context.
 
-> Bases Split Groups adds a per-view toggle to the Bases Group menu. It is only shown for note properties whose type is List. The plugin uses internal Bases hooks because there is no public group-by API; every hook is guarded and restored on unload, and the plugin falls back to the default grouping when an internal shape is missing. It makes no network requests, collects no telemetry, reads no files outside the vault, and writes only the `.base` view keys `splitListGroups` and `splitListGroupOrder`. The name is qualified and does not use "Obsidian" or "Plugin". Icons and styling come from Obsidian CSS variables and components.
+> Bases Split Groups adds a per-view toggle to the Bases Group menu. It is only shown for note properties whose type is List. The plugin uses internal Bases hooks because there is no public group-by API; every hook is guarded and restored on unload, and the plugin falls back to the default grouping when an internal shape is missing. It makes no network requests, collects no telemetry, reads no files outside the vault, and writes only the `.base` view keys `splitListGroups` and `splitListGroupOrder`. The name is qualified and does not use "Obsidian" or "Plugin". Styling comes from Obsidian CSS variables and components.
 
 ## After publication
 
