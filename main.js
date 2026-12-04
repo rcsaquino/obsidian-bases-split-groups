@@ -100,6 +100,7 @@ function orderMatches(raw, key) {
 
 // src/internals.ts
 var splitCache = /* @__PURE__ */ Symbol("basesSplitGroups");
+var listRowCache = /* @__PURE__ */ Symbol("basesSplitGroupsListRowCache");
 function getBasesPlugin(app) {
   var _a;
   const internalPlugins = app.internalPlugins;
@@ -179,6 +180,8 @@ var BasesSplitGroupsPlugin = class extends import_obsidian.Plugin {
     this.patchedQueryResultPrototypes = /* @__PURE__ */ new WeakSet();
     this.patchedConfigPrototypes = /* @__PURE__ */ new WeakSet();
     this.patchedKanbanPrototypes = /* @__PURE__ */ new WeakSet();
+    this.patchedListPrototypes = /* @__PURE__ */ new WeakSet();
+    this.patchedListGroupPrototypes = /* @__PURE__ */ new WeakSet();
     this.patchedGroupMenuPrototypes = /* @__PURE__ */ new WeakSet();
     this.patchedGroupPages = /* @__PURE__ */ new WeakSet();
     this.viewModes = /* @__PURE__ */ new WeakMap();
@@ -362,6 +365,7 @@ var BasesSplitGroupsPlugin = class extends import_obsidian.Plugin {
     if (!view) return false;
     this.patchConfigPrototype(view.config);
     if (view.type === "kanban") this.patchKanbanPrototype(view);
+    if (view.type === "list") this.patchListView(view);
     const firstSync = this.syncMode(view);
     this.patchQueryResult(view.data);
     return firstSync;
@@ -394,6 +398,55 @@ var BasesSplitGroupsPlugin = class extends import_obsidian.Plugin {
       get: wrapMethod((self) => this.handleIsManualSort(self, original))
     });
     this.restoredDescriptors.push({ target: proto, name: "isManualSort", descriptor: isManualSort.descriptor });
+  }
+  patchListView(view) {
+    this.patchListGroups(view);
+    const proto = prototypeOf(view);
+    if (!proto || this.patchedListPrototypes.has(proto)) return;
+    const invalidateCache = ownMethod(proto, "invalidateCache");
+    if (!invalidateCache) return;
+    this.patchedListPrototypes.add(proto);
+    Object.defineProperty(proto, "invalidateCache", {
+      ...invalidateCache.descriptor,
+      value: wrapMethod((self) => {
+        invalidateCache.call(self);
+        this.patchListGroups(self);
+      })
+    });
+    this.restoredDescriptors.push({ target: proto, name: "invalidateCache", descriptor: invalidateCache.descriptor });
+  }
+  patchListGroups(view) {
+    const groups = view.groups;
+    if (!Array.isArray(groups)) return;
+    for (const group of groups) {
+      if (typeof group !== "object" || group === null) continue;
+      const proto = prototypeOf(group);
+      if (!proto || this.patchedListGroupPrototypes.has(proto)) continue;
+      const render = ownMethod(proto, "render");
+      if (!render) continue;
+      const original = render.call;
+      this.patchedListGroupPrototypes.add(proto);
+      Object.defineProperty(proto, "render", {
+        ...render.descriptor,
+        value: wrapMethod(
+          (self, viewport, budget) => this.renderListGroup(self, viewport, budget, original)
+        )
+      });
+      this.restoredDescriptors.push({ target: proto, name: "render", descriptor: render.descriptor });
+    }
+  }
+  renderListGroup(group, viewport, budget, render) {
+    var _a, _b;
+    const view = group.view;
+    if (!this.enabled || !view || !this.isSplitOn(view.config)) return render(group, viewport, budget);
+    const cache = (_b = group[_a = listRowCache]) != null ? _b : group[_a] = /* @__PURE__ */ new WeakMap();
+    const saved = view.rowsMap;
+    view.rowsMap = cache;
+    try {
+      return render(group, viewport, budget);
+    } finally {
+      view.rowsMap = saved;
+    }
   }
   patchQueryResult(data) {
     if (!data) return false;
@@ -527,6 +580,8 @@ var BasesSplitGroupsPlugin = class extends import_obsidian.Plugin {
     this.patchedQueryResultPrototypes = /* @__PURE__ */ new WeakSet();
     this.patchedConfigPrototypes = /* @__PURE__ */ new WeakSet();
     this.patchedKanbanPrototypes = /* @__PURE__ */ new WeakSet();
+    this.patchedListPrototypes = /* @__PURE__ */ new WeakSet();
+    this.patchedListGroupPrototypes = /* @__PURE__ */ new WeakSet();
     this.patchedGroupMenuPrototypes = /* @__PURE__ */ new WeakSet();
     this.patchedGroupPages = /* @__PURE__ */ new WeakSet();
     this.viewModes = /* @__PURE__ */ new WeakMap();

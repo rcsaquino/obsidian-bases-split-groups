@@ -97,7 +97,7 @@ Bases has no public API for group-by. The plugin hooks internal Bases behavior a
 
 ## How it works
 
-The plugin wraps the Bases query result's `groupedData` getter and the Group page's `renderGroupBy` method. For List properties, it creates one group per list value and reuses the built-in Bases group class. Headings, links, sorting, and collapse behavior keep working. The plugin does not register a custom view or copy vault data.
+The plugin wraps the Bases query result's `groupedData` getter and the Group page's `renderGroupBy` method. For List properties, it creates one group per list value and reuses the built-in Bases group class. The List view also renders each group against its own row cache, because Bases otherwise reuses one row element for a note. Headings, links, sorting, and collapse behavior keep working. The plugin does not register a custom view or copy vault data.
 
 The grouping code has no Obsidian dependency. A small adapter isolates internal API access. `src/main.ts` contains the plugin lifecycle.
 

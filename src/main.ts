@@ -9,6 +9,7 @@ import {
   getOpenControllers,
   groupConstructor,
   isListProperty,
+  listRowCache,
   ownGetter,
   ownMethod,
   prototypeOf,
@@ -21,6 +22,8 @@ import type {
   InternalController,
   InternalGroupMenu,
   InternalGroupPage,
+  InternalListGroup,
+  InternalListView,
   InternalQueryResult,
   InternalView,
   InternalViewConfig,
@@ -53,6 +56,8 @@ export default class BasesSplitGroupsPlugin extends Plugin {
   private patchedQueryResultPrototypes = new WeakSet<object>();
   private patchedConfigPrototypes = new WeakSet<object>();
   private patchedKanbanPrototypes = new WeakSet<object>();
+  private patchedListPrototypes = new WeakSet<object>();
+  private patchedListGroupPrototypes = new WeakSet<object>();
   private patchedGroupMenuPrototypes = new WeakSet<object>();
   private patchedGroupPages = new WeakSet<object>();
   private viewModes = new WeakMap<InternalView, boolean>();
@@ -251,6 +256,7 @@ export default class BasesSplitGroupsPlugin extends Plugin {
     if (!view) return false;
     this.patchConfigPrototype(view.config);
     if (view.type === "kanban") this.patchKanbanPrototype(view);
+    if (view.type === "list") this.patchListView(view);
     const firstSync = this.syncMode(view);
     this.patchQueryResult(view.data);
     return firstSync;
@@ -285,6 +291,64 @@ export default class BasesSplitGroupsPlugin extends Plugin {
       get: wrapMethod<InternalView, [], boolean>((self) => this.handleIsManualSort(self, original)),
     });
     this.restoredDescriptors.push({ target: proto, name: "isManualSort", descriptor: isManualSort.descriptor });
+  }
+
+  private patchListView(view: InternalListView): void {
+    this.patchListGroups(view);
+    const proto = prototypeOf(view);
+    if (!proto || this.patchedListPrototypes.has(proto)) return;
+    const invalidateCache = ownMethod<InternalListView, []>(proto, "invalidateCache");
+    if (!invalidateCache) return;
+    this.patchedListPrototypes.add(proto);
+    Object.defineProperty(proto, "invalidateCache", {
+      ...invalidateCache.descriptor,
+      value: wrapMethod<InternalListView, []>((self) => {
+        invalidateCache.call(self);
+        this.patchListGroups(self);
+      }),
+    });
+    this.restoredDescriptors.push({ target: proto, name: "invalidateCache", descriptor: invalidateCache.descriptor });
+  }
+
+  private patchListGroups(view: InternalListView): void {
+    const groups = view.groups;
+    if (!Array.isArray(groups)) return;
+    for (const group of groups) {
+      if (typeof group !== "object" || group === null) continue;
+      const proto = prototypeOf(group);
+      if (!proto || this.patchedListGroupPrototypes.has(proto)) continue;
+      const render = ownMethod<InternalListGroup, [unknown, number], number>(proto, "render");
+      if (!render) continue;
+      const original = render.call;
+      this.patchedListGroupPrototypes.add(proto);
+      Object.defineProperty(proto, "render", {
+        ...render.descriptor,
+        value: wrapMethod<InternalListGroup, [unknown, number], number>((self, viewport, budget) =>
+          this.renderListGroup(self, viewport, budget, original),
+        ),
+      });
+      this.restoredDescriptors.push({ target: proto, name: "render", descriptor: render.descriptor });
+    }
+  }
+
+  private renderListGroup(
+    group: InternalListGroup,
+    viewport: unknown,
+    budget: number,
+    render: (self: InternalListGroup, viewport: unknown, budget: number) => number,
+  ): number {
+    const view = group.view;
+    if (!this.enabled || !view || !this.isSplitOn(view.config)) return render(group, viewport, budget);
+    // The List view hands out one row per entry from `rowsMap`, so a shared entry reuses the
+    // first group's row and the later group steals its element. Render against a per-group cache.
+    const cache = (group[listRowCache] ??= new WeakMap<object, unknown>());
+    const saved = view.rowsMap;
+    view.rowsMap = cache;
+    try {
+      return render(group, viewport, budget);
+    } finally {
+      view.rowsMap = saved;
+    }
   }
 
   private patchQueryResult(data: InternalQueryResult | undefined): boolean {
@@ -441,6 +505,8 @@ export default class BasesSplitGroupsPlugin extends Plugin {
     this.patchedQueryResultPrototypes = new WeakSet();
     this.patchedConfigPrototypes = new WeakSet();
     this.patchedKanbanPrototypes = new WeakSet();
+    this.patchedListPrototypes = new WeakSet();
+    this.patchedListGroupPrototypes = new WeakSet();
     this.patchedGroupMenuPrototypes = new WeakSet();
     this.patchedGroupPages = new WeakSet();
     this.viewModes = new WeakMap();

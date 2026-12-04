@@ -2,6 +2,12 @@
 
 All notable changes to Bases Split Groups are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- The List view renders a row in every group a note belongs to. A note split across several groups no longer drops out of the first group or leaves a gap.
+
 ## [1.0.1] - 2026-12-03
 
 ### Changed

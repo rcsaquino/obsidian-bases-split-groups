@@ -14,6 +14,8 @@ export interface InternalViewConfig extends BasesViewConfig {
 
 export const splitCache: unique symbol = Symbol("basesSplitGroups");
 
+export const listRowCache: unique symbol = Symbol("basesSplitGroupsListRowCache");
+
 export interface SplitGroupCache {
   key: string;
   groups: GroupLike[];
@@ -35,6 +37,16 @@ export interface InternalView {
   cachedGroupByProperty?: unknown;
   cachedGroupByDirection?: unknown;
   onDataUpdated(): void;
+}
+
+export interface InternalListGroup {
+  view?: InternalListView;
+  [listRowCache]?: WeakMap<object, unknown>;
+}
+
+export interface InternalListView extends InternalView {
+  groups?: InternalListGroup[];
+  rowsMap?: WeakMap<object, unknown>;
 }
 
 export interface InternalGroupPage {
