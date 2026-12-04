@@ -180,6 +180,18 @@ async function headings(cdp) {
   );
 }
 
+async function renderedGroups(cdp, groupSelector, itemSelector) {
+  return cdp.eval(`(() => {
+    const leafEl = app.workspace.getLeavesOfType("bases")[0].view.containerEl;
+    return Array.from(leafEl.querySelectorAll(${JSON.stringify(groupSelector)})).map((group) => ({
+      key: group.querySelector(".bases-group-value")?.textContent.trim() ?? null,
+      files: Array.from(group.querySelectorAll(${JSON.stringify(itemSelector)})).map(
+        (item) => item.querySelector("[data-href]")?.getAttribute("data-href") ?? item.textContent.trim(),
+      ),
+    }));
+  })()`);
+}
+
 async function visibleKanbanColumns(cdp) {
   return cdp.eval(`Array.from(document.querySelectorAll(".bases-kanban-column"))
     .filter((e) => getComputedStyle(e).pointerEvents !== "none")
@@ -364,6 +376,18 @@ async function main() {
       g = await groups(cdp);
       assert.deepEqual(g.map((x) => x.key), splitKeys, `${view} splits`);
       assert.deepEqual(g[1].files, ["Note1.md", "Note2.md"], `${view} shared note`);
+      if (view === "List") {
+        const shown = await renderedGroups(cdp, ".bases-list-group", ".bases-list-item");
+        assert.deepEqual(
+          shown,
+          [
+            { key: "Blue", files: ["Note1.md", "Note3.md"] },
+            { key: "Red", files: ["Note1.md", "Note2.md"] },
+            { key: "None", files: ["Note4.md"] },
+          ],
+          "list view renders the shared note in every group",
+        );
+      }
       log(`PASS ${view} view splits`);
     }
 
