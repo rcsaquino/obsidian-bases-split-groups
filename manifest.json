@@ -1,7 +1,7 @@
 {
   "id": "bases-split-groups",
   "name": "Bases Split Groups",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "minAppVersion": "1.15.1",
   "description": "Split a list property into one group per value in Bases, so a note can appear in multiple groups. Adds a per-view toggle to the Group menu.",
   "author": "rcsaquino",
