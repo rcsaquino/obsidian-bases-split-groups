@@ -387,6 +387,10 @@ async function main() {
           ],
           "list view renders the shared note in every group",
         );
+        const renderedRows = await cdp.eval(
+          `document.querySelectorAll(".bases-list-container .bases-list-item").length`,
+        );
+        assert.equal(renderedRows, 5, "list view renders one row per group entry");
       }
       log(`PASS ${view} view splits`);
     }
